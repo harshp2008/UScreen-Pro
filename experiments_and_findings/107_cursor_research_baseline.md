@@ -69,10 +69,36 @@ With his own build running and the software cursor on, the owner used the tablet
 fine, no artifacts or cursor trails seen at that moment. He notes the trails may come back later
 (earlier they built up over a long session). Not timed or recorded on video.
 
+## Mouse sweep (owner's build, software cursor on)
+
+Run on 2026-12-17 after the owner said yes ("you can do your script test now", 01:55 IST).
+Binary `~/.local/bin/uscreen` version `f99fb67-dirty`, the same as the tablet app. Daemon was the
+transient unit `uscreen-restore`. Config 2560x1600@60, `h264_vaapi`, stream scale 1. Power profile
+`power-saver`. Tablet SM-X616B over USB. Raw output is in
+`~/.local/share/uscreen-research/107/sweep-continuous-20261217.txt` and
+`sweep-sparse-20261217.txt` on the laptop.
+
+| Run | Time (IST) | Frames acked | encoder to screen p50 / p95 | capture-ready to screen p50 / p95 | host stages p50 / p95 |
+| :-- | :-- | :-: | :-: | :-: | :-: |
+| `doctor --latency --secs 10` (continuous) | 01:56:54 to 01:57:04 | 375 (98 with stage timing) | 28.9 / 36.3 ms | 75.9 / 92.5 ms | 49.4 / 69.5 ms |
+| `doctor --latency --sparse --secs 10` (one step per 100 ms) | 01:57:13 to 01:57:23 | 372 (88 with stage timing) | 29.3 / 35.9 ms | 75.1 / 96.6 ms | 47.5 / 70.4 ms |
+
+Both exited 0. The daemon stayed `active` after both runs, and its journal for those three minutes
+had no error, warning, mismatch or install line.
+
+What this shows:
+
+- MEASURED: about 37 frames per second reached the tablet in both runs, against a configured 60.
+- MEASURED: the host side (capture-ready to encoder out) is the larger share, about 48 ms of the
+  about 75 ms total. Encoder to tablet screen is about 29 ms.
+- MEASURED: continuous and sparse motion give nearly the same numbers.
+- GUESS, not tested: some of the host time may be mutter drawing the software cursor into each
+  frame, or the power-saver profile. Neither is checked yet. This is the baseline that a cursor
+  change has to match or beat.
+
 ## To do
 
-- `uscreen doctor --latency` sweep across both screens with the owner's build. It moves his mouse
-  for 10 s, so it runs only when he says so.
+- Done: `uscreen doctor --latency` sweep, continuous and sparse. Above.
 - Watch for the trails coming back over a long session, and note the time and uptime when they do.
 - Boundary-crossing test: how long the cursor takes to cross, and whether it stutters.
 - Then plan the hardware-cursor test (needs a log-out, the owner's step) and the prototypes.

@@ -114,6 +114,12 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [102](/UScreen-Pro/experiments/102-codebase-cleanup-the-desktop-layer-and-the-pen-s-long-press-menu/) | Codebase cleanup, the desktop layer, and the pen's long-press menu | not recorded |
 | [103](/UScreen-Pro/experiments/103-capturing-the-real-scanout-to-see-the-ghost-cursor-dropped/) | Capturing the real scanout to see the ghost cursor (dropped) | do not use kmsgrab for checks. It needs root, does not give a readable picture on this GPU, |
 
+## Record 107: the cursor trails
+
+| ID | Experiment | Verdict |
+| :--- | :--- | :--- |
+| [107](/UScreen-Pro/experiments/107-cursor-research-baseline-run-in-progress/) | Cursor research, baseline run (in progress) | baseline only: about 75 ms from capture to tablet screen, about 37 frames per second, no fix tried yet |
+
 ## Sources
 
 - `experiments_and_findings/` (the write-ups and their evidence folders)
