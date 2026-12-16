@@ -96,9 +96,53 @@ What this shows:
   frame, or the power-saver profile. Neither is checked yet. This is the baseline that a cursor
   change has to match or beat.
 
+## Where the laptop-side time goes (read from the daemon log)
+
+The daemon logs a stage breakdown every 5 s. Eight breakdowns fall in the sweep window (journal of
+`uscreen-restore`, 01:56:50 to 01:57:30 IST, saved to
+`~/.local/share/uscreen-research/107/daemon-log-during-sweep.txt` on the laptop). The stage names
+are from `host/src/capture/latency.rs` (`DetailedTiming`): `host` is capture-ready to encoded packet.
+
+| Stage | p50 range over the 8 windows | p95 range |
+| :-- | :-: | :-: |
+| req to ready (helper waits for EVDI to hand over a new picture) | 35.4 to 130.5 ms | 211.7 to 216.1 ms |
+| grab | 0.3 ms | 0.4 to 0.5 ms |
+| conv | 1.1 to 1.5 ms | 1.8 to 4.3 ms |
+| fifo | 11.6 to 14.1 ms | 19.8 to 22.2 ms |
+| encode | 47.9 to 48.6 ms | 50.6 to 53.3 ms |
+| host total | 45.1 to 49.7 ms | 64.0 to 73.2 ms |
+
+The helper also logged 8.4 to 11.0 grabs per second in the same window, and ffmpeg's own counter
+read `fps= 39` and `speed=0.65x`.
+
+What this shows:
+
+- READ from the log: the encode stage alone is about 48 ms and almost constant. It is nearly all of
+  the host time. Grabbing and converting the picture take under 2 ms.
+- READ from the log: while the mouse swept, EVDI handed the helper only about 10 new desktop
+  pictures per second. The 37 to 39 frames per second the tablet receives are mostly repeats.
+  Part of each sweep is on the laptop screen, which does not change the tablet picture, so this
+  is a lower bound for the tablet half (GUESS: maybe about 20 per second while the cursor is on
+  the tablet; not measured separately).
+- READ from `ps` at 02:00 IST: the running ffmpeg already uses the low-delay settings
+  (`-fflags nobuffer -flags low_delay`, `-bf 0`, `-async_depth 1`, `-flush_packets 1`, `h264_vaapi`,
+  `-rc_mode CQP -qp 24`, `-g 60`, input `rawvideo nv12 2560x1600 -framerate 60` from
+  `capture.fifo`, output `-f avi pipe:1`). So B-frames and the VAAPI queue depth are not the cause
+  of the 48 ms.
+- GUESS, not tested: the 48 ms may be ffmpeg pacing the raw input at 60 fps behind the fifo, or
+  the AVI muxer, or the power-saver profile. Not checked.
+- What it means for the cursor fix: with the software cursor, the cursor on the tablet moves only
+  when a new desktop picture arrives, about 10 times a second here, and each move waits about
+  48 ms in the encoder. A cursor drawn by the tablet from the pointer position UScreen already
+  receives would not wait for either. That supports option B (tablet-drawn cursor), but it is not
+  tested yet.
+
 ## To do
 
 - Done: `uscreen doctor --latency` sweep, continuous and sparse. Above.
+- Done: stage breakdown read from the daemon log. Above.
+- Find what the 48 ms encode stage actually measures and why it is so steady. Read the timing
+  code first, then test only with the owner's build.
 - Watch for the trails coming back over a long session, and note the time and uptime when they do.
 - Boundary-crossing test: how long the cursor takes to cross, and whether it stutters.
 - Then plan the hardware-cursor test (needs a log-out, the owner's step) and the prototypes.

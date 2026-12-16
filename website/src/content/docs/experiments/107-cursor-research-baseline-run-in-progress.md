@@ -68,18 +68,42 @@ both screens. Config 2560x1600 at 60 Hz, `h264_vaapi`, stream scale 1, power pro
 Both runs exited cleanly, the daemon stayed running, and its log had no error, warning, mismatch
 or install line in those minutes.
 
+### Where the laptop-side time goes
+
+Read from the daemon's own stage breakdown, logged every 5 s, eight breakdowns during the sweep.
+
+| Stage | p50 range | p95 range |
+| :-- | :-: | :-: |
+| waiting for a new picture from the virtual screen | 35.4 to 130.5 ms | 211.7 to 216.1 ms |
+| grab | 0.3 ms | 0.4 to 0.5 ms |
+| convert | 1.1 to 1.5 ms | 1.8 to 4.3 ms |
+| fifo | 11.6 to 14.1 ms | 19.8 to 22.2 ms |
+| encode | 47.9 to 48.6 ms | 50.6 to 53.3 ms |
+| laptop total | 45.1 to 49.7 ms | 64.0 to 73.2 ms |
+
+The virtual screen handed over only 8.4 to 11.0 new pictures per second while the mouse swept.
+The running encoder already uses its low-delay settings (no B-frames, queue depth 1, no input
+buffering).
+
 ## Result
 
 - Measured: about 37 frames per second reached the tablet, against a configured 60.
 - Measured: the host side is the larger share, about 48 ms of the about 75 ms. Encoder to tablet
   screen is about 29 ms.
 - Measured: continuous and sparse motion give nearly the same numbers.
+- Read from the log: the encode stage alone is about 48 ms and almost constant, nearly all of the
+  laptop time. Grabbing and converting take under 2 ms.
+- Read from the log: about 10 new desktop pictures per second reached the encoder during the
+  sweep, so most frames the tablet receives are repeats. With the software cursor, the cursor on
+  the tablet can only move that often, and each move also waits for the encoder.
+- A cursor drawn by the tablet from the pointer position UScreen already receives would wait for
+  neither. That supports a tablet-drawn cursor, but it is not tested yet.
 - This is the baseline a cursor fix has to match or beat.
 
 ## Not verified
 
-- Whether the host time comes from mutter drawing the software cursor into each frame, or from
-  the power-saver profile. Neither is checked yet.
+- What the 48 ms encode stage actually measures and why it is so steady. Not checked.
+- Whether the power-saver profile adds to it. Not checked.
 - When the trails come back, and after how long a session.
 - How long the cursor takes to cross between screens, and whether it stutters.
 - The hardware-cursor test (needs a log-out) and any prototype fix. Not run.
