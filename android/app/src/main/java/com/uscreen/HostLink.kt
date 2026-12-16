@@ -68,6 +68,8 @@ data class HostConfig(
     val rightClickMethod: String = RIGHT_CLICK_ZONE,
     val touchpadShape: String = TouchpadShape.FULL,
     val stylusStyle: String = STYLUS_AUTO,
+    /** The computer can do the Dynamic pen style (GNOME on Wayland); false hides it. Older hosts never say, so it stays true. */
+    val dynamicPenAvailable: Boolean = true,
     val stylusButtonPrimary: String = PEN_BUTTON_RIGHT,
     val stylusButtonSecondary: String = PEN_BUTTON_MIDDLE,
     /** The pen's long-press menu on the computer (cut, copy, paste ...), its look and hold time. */
@@ -192,6 +194,7 @@ data class HostConfig(
                 .takeIf { it in TouchpadShape.SHAPES } ?: base.touchpadShape,
             stylusStyle = o.optString("stylus_style", base.stylusStyle)
                 .takeIf { it in STYLUS_STYLES } ?: base.stylusStyle,
+            dynamicPenAvailable = o.optBoolean("dynamic_pen_available", base.dynamicPenAvailable),
             stylusButtonPrimary = o.optString("stylus_button_primary", base.stylusButtonPrimary)
                 .takeIf { it in PEN_BUTTONS } ?: base.stylusButtonPrimary,
             stylusButtonSecondary = o.optString("stylus_button_secondary", base.stylusButtonSecondary)

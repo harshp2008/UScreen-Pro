@@ -211,7 +211,7 @@ fun UScreenMain(
                 blankAfterSeconds = if (blankInPenMode) 8 else 0,
                 penStyle = when (hostConfig.stylusStyle) {
                     HostConfig.STYLUS_MOUSE -> "Mouse"
-                    HostConfig.STYLUS_TABLET -> "Graphics tablet"
+                    HostConfig.STYLUS_TABLET -> "Pen"
                     else -> "Dynamic"
                 },
             )

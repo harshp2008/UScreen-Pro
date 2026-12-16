@@ -190,7 +190,10 @@ impl DeviceOptions {
             "native_gestures": self.native_gestures_effective(),
             "touchpad_sensitivity": self.touchpad_sensitivity,
             "touchpad_shape": self.touchpad_shape,
-            "stylus_style": self.stylus_style,
+            // What the host acts on, so a stored `auto` shows as Mouse where Dynamic cannot work.
+            "stylus_style": self.effective_stylus_style(),
+            // Lets the tablet hide the Dynamic choice on desktops that cannot do it.
+            "dynamic_pen_available": dynamic_pen_available(),
             "stylus_button_primary": self.stylus_button_primary,
             "stylus_button_secondary": self.stylus_button_secondary,
             "pen_menu": self.pen_menu,
@@ -198,6 +201,16 @@ impl DeviceOptions {
             "pen_menu_hold_ms": self.pen_menu_hold_ms,
             "wifi_configured": self.wifi_configured,
         })
+    }
+
+    /// The pen style the host really uses: `auto` (Dynamic) needs focus reporting, which only GNOME
+    /// on Wayland has, so anywhere else a stored `auto` acts as `mouse`.
+    pub fn effective_stylus_style(&self) -> String {
+        if self.stylus_style == "auto" && !dynamic_pen_available() {
+            "mouse".into()
+        } else {
+            self.stylus_style.clone()
+        }
     }
 
     // PLATFORM(wayland): reads XDG_SESSION_TYPE and XDG_CURRENT_DESKTOP to decide whether the tablet may send raw touchpad frames
@@ -237,4 +250,23 @@ pub fn native_gestures_supported(session: &str, desktop: &str) -> bool {
     desktop
         .split(':')
         .any(|d| matches!(d.trim().to_ascii_uppercase().as_str(), "GNOME" | "KDE"))
+}
+
+// PLATFORM(wayland): Dynamic needs the GNOME Shell extension's focus reports, so it is offered on GNOME on Wayland only
+/// Whether the Dynamic pen style can work in this session: GNOME on Wayland. Other desktops have no focus source,
+/// and X11 drives a single core pointer, so they offer Mouse and Pen only.
+pub fn dynamic_pen_available() -> bool {
+    dynamic_pen_supported(
+        &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
+        &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+    )
+}
+
+/// [`dynamic_pen_available`] for explicit values: `session` is `XDG_SESSION_TYPE`, `desktop` is `XDG_CURRENT_DESKTOP`
+/// (a colon-separated list such as `ubuntu:GNOME`).
+pub fn dynamic_pen_supported(session: &str, desktop: &str) -> bool {
+    session.eq_ignore_ascii_case("wayland")
+        && desktop
+            .split(':')
+            .any(|d| d.trim().eq_ignore_ascii_case("GNOME"))
 }

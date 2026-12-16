@@ -317,3 +317,14 @@ fn the_pen_menu_settings_follow_the_device_override_and_reach_the_tablet() {
     let g = DeviceOptions::resolve(&cfg, None);
     assert!(g.pen_menu, "another device keeps the global value");
 }
+
+/// Dynamic is offered on GNOME under Wayland only: not on X11, KDE, Hyprland or an unknown desktop.
+#[test]
+fn dynamic_pen_is_offered_on_gnome_wayland_only() {
+    assert!(dynamic_pen_supported("wayland", "ubuntu:GNOME"));
+    assert!(dynamic_pen_supported("Wayland", "GNOME"));
+    assert!(!dynamic_pen_supported("x11", "ubuntu:GNOME"));
+    assert!(!dynamic_pen_supported("wayland", "KDE"));
+    assert!(!dynamic_pen_supported("wayland", "Hyprland"));
+    assert!(!dynamic_pen_supported("", ""));
+}

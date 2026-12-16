@@ -179,6 +179,16 @@ class HostLinkTest {
         assertEquals(base.stylusButtonSecondary, c.stylusButtonSecondary)
     }
 
+    /** Dynamic is offered unless the host says it cannot do it; an older host that never says keeps it. */
+    @Test
+    fun dynamicPenAvailabilityComesFromTheHost() {
+        val base = HostConfig()
+        assertEquals(true, base.dynamicPenAvailable)
+        val off = HostConfig.fromJson(org.json.JSONObject("""{"dynamic_pen_available":false}"""), base)
+        assertEquals(false, off.dynamicPenAvailable)
+        assertEquals(false, HostConfig.fromJson(org.json.JSONObject("""{"stylus_style":"mouse"}"""), off).dynamicPenAvailable)
+    }
+
     /** The touchpad shape is a setting: default full screen, validated, and read from JSON. */
     @Test
     fun touchpadShapeIsASetting() {
