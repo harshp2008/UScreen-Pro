@@ -154,6 +154,32 @@ that tree (18:47 to 18:49 IST).
 - Undo: `git push origin --delete wip/dynamic-pen-gnome-only-2026-11-24`, then
   `git worktree remove ../UScreen-wip-push-wt` and `git branch -D wip/dynamic-pen-gnome-only-2026-11-24`.
 
+## Plan for the tablet-drawn cursor, and the first check it needs
+
+The idea: mutter goes back to its normal (hardware) cursor, so nothing paints the arrow into the
+laptop's or the tablet's picture. EVDI hands the helper the cursor as events instead: the shape
+(`cursor_set`: image, hot spot, shown or hidden) and the position (`cursor_move`: x, y). The host
+sends those to the tablet, and the tablet draws the arrow on top of the video.
+
+What is already in the code (READ, 02:10 IST, branch `wip/dynamic-pen-gnome-only-2026-11-24`):
+
+- `host/evdi/helper_events.h` lines 230 to 245: `on_cursor_set` and `on_cursor_move` exist and
+  only log `ON_CURSOR_SET ...` and `ON_CURSOR_MOVE pos=(x,y)` to stderr. Nothing forwards them.
+- `host/evdi/evdi_helper.c` line 225: `evdi_enable_cursor_events` is on only with
+  `USCREEN_CURSOR_EVENTS=1`. The helper inherits the host's environment
+  (`host/src/capture/helper.rs` line 76 onward sets no `env_clear`).
+- RCA 56 section 8.2 measured hardware cursors with events on: no cursor on the tablet. That is
+  what is expected when nothing draws it. RCA 56 counted 0 `ON_CURSOR_*` events only under the
+  software cursor (point 3). Whether EVDI delivers events under the hardware cursor was never
+  counted. The comment at `evdi_helper.c` line 217 says it does not, but cites no count.
+
+So the first check needs no code: with the hardware cursor on and `USCREEN_CURSOR_EVENTS=1`,
+move the real mouse onto the tablet and count `ON_CURSOR_MOVE` lines. Events arriving means the
+plan can work as described. None arriving means the position must come from somewhere else (for
+example UScreen's own GNOME Shell extension, which already reports window focus). This needs the
+flag out of `/etc/environment` and a reboot (RCA 56 section 8.1: a logout is not enough,
+because the systemd user manager keeps the old environment). That is the owner's step.
+
 ## To do
 
 - Done: `uscreen doctor --latency` sweep, continuous and sparse. Above.
