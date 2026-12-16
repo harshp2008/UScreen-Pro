@@ -63,9 +63,17 @@ From the restored daemon's own latency lines, 01:53:14 and 01:53:19 IST, idle de
 Helper: about 21.8 grabs per second at that moment; ffmpeg 41 fps at that sample. Power profile was
 `power-saver`, so Max Performance Mode was not applied.
 
+## Owner's hands-on check (01:54 IST)
+
+With his own build running and the software cursor on, the owner used the tablet: mouse movement
+fine, no artifacts or cursor trails seen at that moment. He notes the trails may come back later
+(earlier they built up over a long session). Not timed or recorded on video.
+
 ## To do
 
-- `uscreen doctor --latency` sweep across both screens with the owner's build.
+- `uscreen doctor --latency` sweep across both screens with the owner's build. It moves his mouse
+  for 10 s, so it runs only when he says so.
+- Watch for the trails coming back over a long session, and note the time and uptime when they do.
 - Boundary-crossing test: how long the cursor takes to cross, and whether it stutters.
 - Then plan the hardware-cursor test (needs a log-out, the owner's step) and the prototypes.
 
