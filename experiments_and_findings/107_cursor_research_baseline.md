@@ -137,6 +137,23 @@ What this shows:
   receives would not wait for either. That supports option B (tablet-drawn cursor), but it is not
   tested yet.
 
+## Owner's working version saved and pushed (02:05 to 02:10 IST)
+
+Before any cursor code, the owner asked whether his working version was on GitHub. It was not:
+`main` = `origin/main` = `f99fb67`, plus 13 uncommitted files (122 lines added, 23 removed, all
+edited 2026-11-24 18:41 to 18:45 IST). The running host, helper and tablet app were built from
+that tree (18:47 to 18:49 IST).
+
+- Local copy: `~/.local/share/uscreen-backups/2026-12-17-working-version/` (the patch, the 13
+  files as a tarball, the running `uscreen`, `evdi_helper` and `app-debug.apk`, `SHA256SUMS`).
+- On his "Push it": a separate worktree `UScreen-wip-push-wt` from `f99fb67`, the patch applied,
+  each file checked byte for byte against his checkout, committed as `aa6b0c9` on the new branch
+  `wip/dynamic-pen-gnome-only-2026-11-24`, pushed to GitHub. `main` was not touched.
+- After the push his checkout is unchanged: still on `main`, still 13 modified files, its diff
+  hash equals the saved patch (`99b1cc80...`), and it has no difference from `aa6b0c9`.
+- Undo: `git push origin --delete wip/dynamic-pen-gnome-only-2026-11-24`, then
+  `git worktree remove ../UScreen-wip-push-wt` and `git branch -D wip/dynamic-pen-gnome-only-2026-11-24`.
+
 ## To do
 
 - Done: `uscreen doctor --latency` sweep, continuous and sparse. Above.
