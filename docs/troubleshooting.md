@@ -139,6 +139,21 @@ in `experiments_and_findings/107_cursor_research_baseline.md`.
   drop-in and do the same two commands.
 - **Details:** `experiments_and_findings/112_cursor_copy_left_on_the_tablet.md`.
 
+## A screen or a note shows when the cable goes in or out
+
+- **Looks like:** for a moment after plugging in or pulling the cable, the tablet shows a dark
+  "Switching connection" screen, or a small "Switched to Wi-Fi" / "Switched to USB" note at the bottom.
+- **Why:** the link is moving between USB and Wi-Fi. Since record 113 the tablet tries again after
+  0.25 s instead of 2 s, and the setting picks what you see during that short gap.
+- **Change it:** tablet app Settings > Connection > "When the connection changes": **Notice**
+  (default: picture stays, note for 1.5 s), **Screen** (short switch screen, arrow hidden) or
+  **Nothing**.
+- **If nothing connects at all** (no cable and no Wi-Fi), "Waiting for UScreen desktop" still shows
+  after 1.5 s in every style, with the arrow hidden.
+- **Known limit:** the note says USB whenever the cable is plugged in, even if the stream happens to
+  run over Wi-Fi.
+- **Details:** `experiments_and_findings/113_handover_switch_notice.md`.
+
 ## "Connection refused" or "No link to your PC over Wi-Fi yet" without the cable
 
 - **Looks like:** the stream works over USB but stops when the cable comes out.

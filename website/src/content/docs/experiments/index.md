@@ -129,6 +129,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [110](/UScreen-Pro/experiments/110-cursor-leftovers-and-lag-on-wi-fi-a-phone-display-stuck-in-a-crash-loo/) | Cursor leftovers and lag on Wi-Fi, a phone display stuck in a crash loop, and a USB... | not recorded |
 | [111](/UScreen-Pro/experiments/111-the-phone-or-tablet-decides-a-disconnect-button-and-safe-wi-fi-for-old/) | The phone or tablet decides, a Disconnect button, and safe Wi-Fi for old devices | not recorded |
 | [112](/UScreen-Pro/experiments/112-the-cursor-leaves-a-copy-of-itself-on-the-tablet-again-and-a-slow-mode/) | The cursor leaves a copy of itself on the tablet again, and a slow mode switch | not recorded |
+| [113](/UScreen-Pro/experiments/113-a-faster-usb-wi-fi-handover-with-a-choice-of-what-the-tablet-shows/) | A faster USB/Wi-Fi handover, with a choice of what the tablet shows | not recorded |
 
 ## Sources
 

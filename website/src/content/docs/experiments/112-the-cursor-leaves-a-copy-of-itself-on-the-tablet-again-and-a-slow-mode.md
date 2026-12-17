@@ -8,7 +8,7 @@ sidebar:
 Date: 18 December 2026, 00:29 to 00:45 IST. Machine: Main laptop (HP Laptop 15, GNOME 46 Wayland).
 Branch `fix/tablet-cursor-default` (off `feat/seamless-handover` at `68bf18e`), not pushed.
 Status: cause MEASURED from the logs and the process environment; fix built and unit-tested;
-NOT yet tried on the tablet.
+installed and tried on the tablet 18 Dec (see Install and test below).
 
 | Field | Value |
 | :-- | :-- |
@@ -129,6 +129,27 @@ The once-a-minute ~0.3 s stall is known; this one was longer. To look into, not 
 - Code: `git revert` the commit on `fix/tablet-cursor-default`, or force the old mode with
   `USCREEN_CURSOR_EVENTS=0` in the service's environment.
 - Nothing was installed or changed on the laptop or the tablet in this record.
+
+### Install and test (18 Dec, 01:18 to 01:40 IST)
+
+- Backup first: `~/.local/share/uscreen-backups/before-install-0118/` (laptop binaries, host APK,
+  `config.toml`, service files, both devices' APKs on `70c4672`, with `SHA256SUMS`).
+- Records 110, 111 and 112 installed together as `5646459`: tablet over Wi-Fi with
+  `adb -s 192.0.2.10:35049 install -r` (01:20:56, 24.5 s, `firstInstallTime` unchanged, settings
+  kept), phone over USB (01:21:28), laptop with `make update` (01:32:46).
+- The helper log now says `cursor events on: cursor left out of the stream`, and the daemon
+  `Mouse cursor: drawn by the tablet (the compositor uses a hardware cursor, record 112)`.
+- encode to display p50 20 to 23 ms, p95 28 to 30 ms; about 5 ms on the wire over USB.
+- Harsh, 01:45 IST: "really smooth", no copy of the arrow left behind.
+- Frame rate since 01:33: 456 five-second windows, median 83.2 fps, p10 76.6, min 14.6; 6 windows
+  under 30 fps, each next to a GNOME Shell probe spike (204 to 432 ms). The shell stall is separate.
+
+### Updating over Wi-Fi (no cable, no full reinstall)
+
+The daemon already does this: on every connect, USB or Wi-Fi, it compares the tablet's app version with
+its own APK (`installer::check_on_connect`) and, when they differ, runs `adb install -r` through the same
+link, shows "Updating App" on the tablet and reopens the app. `install -r` keeps the app's data and
+settings. Record 113 used this path: the tablet updated itself in 26 s.
 
 
 ## Not verified
