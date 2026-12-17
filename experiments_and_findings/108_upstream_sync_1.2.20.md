@@ -84,6 +84,15 @@ Undo: put the `ExecStop=` line back.
 
 Kept on purpose: the LICENSE, the README and website credit to the original project, links to upstream issues in the CHANGELOG, and `docs/codebase-changes.md`, which is a history.
 
+## Merge check with the cursor work (17 Dec, 11:57)
+
+The tablet-drawn cursor work runs on its own branches at the same time, so I checked that the two will not fight before anything is installed. Nothing was changed on the cursor branches; the check ran in a throwaway worktree that was removed afterwards.
+
+- `feat/tablet-drawn-cursor` (239c563, same base aa6b0c9): merges with this branch with no conflicts. The only file both touch is `ConnectionScreen.kt`: this branch changes the banner text and link, the cursor branch wraps the video surface in a frame with the cursor overlay, and git combined both. Merged tree: `cargo test` 231 passed, 2 ignored, 0 failed; Android `compileDebugKotlin` and `testDebugUnitTest` OK. Clippy has one warning, `manual_div_ceil` in `host/src/net/cursor.rs:150`, which comes from the cursor branch.
+- `exp/cursor-research` (daf5d73, record 107): the only conflict is the generated `website/src/content/docs/experiments/index.md`. Fix: take either side and run `node website/scripts/convert-experiments.mjs` again, which rebuilds the index from all records.
+
+Plan once the tablet is free: merge `feat/tablet-drawn-cursor` into this branch, back up the installed daemon and tablet app, install the merged build, run the record 107 sweep, and roll back to the backup if laptop-to-tablet lag or cursor rate is worse than the baseline.
+
 ## Upstream changes left out, and why
 
 - **EVDI picks the lowest free card**: lives in the C helper next to the cursor code that the tablet-cursor work is changing, and UScreen Pro's daemon already pins the card it uses. Left for after the cursor work lands.
