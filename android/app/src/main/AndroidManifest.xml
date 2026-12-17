@@ -20,7 +20,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 13+: the desktop's Identify button posts a heads-up notification from this app. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Lets the "Uninstall App" button after an unpair hand com.uscreen to the system uninstaller (ACTION_DELETE). -->
+    <!-- Lets the "Uninstall App" button after an unpair hand this app to the system uninstaller (ACTION_DELETE). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- For the Wi-Fi lock that keeps the radio out of power save while
          streaming. Read-only: it does not let the app change any setting. -->

@@ -17,7 +17,7 @@ import android.os.Build
 // PLATFORM(android): posts a heads-up notification (needs POST_NOTIFICATIONS on Android 13+)
 /**
  * Posts a heads-up "this is your target device" notification when the desktop's Identify button asks
- * for it (`adb shell am broadcast -n com.uscreen/.IdentifyReceiver --es name <device name>`).
+ * for it (`adb shell am broadcast -n com.harshp2008.uscreenpro/com.uscreen.IdentifyReceiver --es name <device name>`).
  *
  * `cmd notification post` cannot set a priority, so its notifications never pop up; this posts on an
  * IMPORTANCE_HIGH channel instead. The manifest guards the receiver with the DUMP permission, which

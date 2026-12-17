@@ -15,7 +15,7 @@ Requires:       ffmpeg android-tools gtk4
 Recommends:     evdi
 
 %description
-Turns an Android tablet into a low-latency second monitor for a KDE Wayland
+Turns an Android tablet into a low-latency second monitor for a GNOME Wayland
 desktop over USB, with touch and stylus forwarded back. Can also act as a
 plain graphics tablet for the host's own screen.
 

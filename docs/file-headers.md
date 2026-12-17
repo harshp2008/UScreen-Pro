@@ -20,7 +20,6 @@
 | `scripts/tests/fixtures/os-release.*` | sample `/etc/os-release` files of the distributions the installer is tested against (arch, bazzite, debian-12, endeavouros, fedora-41, linuxmint, manjaro, nixos, nobara, opensuse-leap, opensuse-tumbleweed, pop, rocky, ubuntu-22.04, ubuntu-24.04) and an empty one | data files copied from real systems; the empty one must stay empty. `scripts/tests/run.sh` documents how they are used |
 | `packaging/deb/control` | Debian package control file | the file format of `dpkg-deb`; comments are not portable here |
 | `.github/PULL_REQUEST_TEMPLATE.md` | pre-filled text of a new pull request | a comment would be copied into every pull request |
-| `docs/llms.txt` | plain-text summary of the project for language-model crawlers | the format is defined by its convention |
 | `docs/.nojekyll` | empty marker that turns off Jekyll on GitHub Pages | empty by design |
 | `packaging/icons/*.rgba`, `docs/assets/social-preview.png`, `uscreen-pro-gui/src-tauri/icons/*`, `uscreen-pro-gui/src-tauri/icons-src/uscreen-pro.png` | raster images and icon bundles | binary files; each has an SVG source or is described in `docs/assets/README.md` |
 | `experiments_and_findings/**` | records and evidence of past experiments | historical; converted to the site format in the documentation site (phase 8) and not edited in place |

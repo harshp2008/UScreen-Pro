@@ -189,7 +189,14 @@ pub async fn installed_version(serial: &str) -> Option<String> {
     let out = tokio::time::timeout(
         Duration::from_secs(8),
         Command::new("adb")
-            .args(["-s", serial, "shell", "dumpsys", "package", "com.uscreen"])
+            .args([
+                "-s",
+                serial,
+                "shell",
+                "dumpsys",
+                "package",
+                crate::net::adb::APP_PACKAGE,
+            ])
             .kill_on_drop(true)
             .output(),
     )

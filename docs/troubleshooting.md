@@ -86,8 +86,8 @@ number is not meaningful.
 
 ## Getting more help
 
-Open an issue with the output of `uscreen doctor` and the daemon log, or ask in
-[Discussions](https://github.com/majmichu1/UScreen/discussions).
+Open an [issue](https://github.com/harshp2008/UScreen-Pro/issues) with the output of
+`uscreen doctor` and the daemon log.
 
 ## Side effects found on 17 December 2026
 

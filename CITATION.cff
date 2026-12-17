@@ -11,6 +11,8 @@ repository-code: "https://github.com/harshp2008/UScreen-Pro"
 url: "https://harshp2008.github.io/UScreen-Pro/"
 license: MIT
 version: "1.3.0"
+# Set to the release day by scripts/update-release-metadata.sh; no release has been published yet.
+date-released: "2026-12-17"
 keywords:
   - linux
   - android

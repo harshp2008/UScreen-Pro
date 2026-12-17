@@ -208,7 +208,7 @@ if command -v adb >/dev/null 2>&1 && systemctl --user is-active --quiet uscreen.
     for serial in $(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}'); do
         ver=""
         for _ in $(seq 1 45); do
-            ver=$(adb -s "$serial" shell dumpsys package com.uscreen 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r')
+            ver=$(adb -s "$serial" shell dumpsys package com.harshp2008.uscreenpro 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r')
             [ "$ver" = "$GIT_VERSION_STRING" ] && break
             sleep 2
         done
