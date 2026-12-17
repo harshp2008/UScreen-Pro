@@ -80,6 +80,88 @@ systemctl --user restart uscreen.service
 The unit itself runs `~/.local/bin/uscreen --helper ~/.local/bin/evdi_helper start`, which is what
 `make update` and the installer put in place.
 
+## Side effects and things to watch (found on 17 December 2026)
+
+What the work in record 107 changed, and what was found along the way that can look like a new bug
+later. Each entry says how to recognise it and what to do. Measured on a Samsung SM-X616B and an
+Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
+
+### Laggy or jumpy stream on the power-saver profile
+
+- **Looks like:** the frame rate drops and the picture trails the laptop.
+- **Why:** on `power-saver` the GPU and CPU clock down. With the older ffmpeg path the encode took
+  39 to 48 ms a frame and the lag was 76 to 88 ms; Max Performance Mode is not applied on that
+  profile. The helper encode (now the default) was measured only on `performance` (34 to 37 ms).
+- **Check:** `powerprofilesctl get`. The profile is the owner's choice; UScreen does not change it.
+
+### The stream gets slow while the laptop compiles or is busy
+
+- **Looks like:** frame counter at 37, 16, even 3 fps, and 300 to 550 ms of lag.
+- **Why:** two `cargo build --release` runs took the load to 14 and starved the capture and encode.
+- **What to do:** `build-all.sh` and `make update` now lower their own priority
+  (`USCREEN_BUILD_NICE`, default 10; `0` builds at full speed). For other heavy jobs during use, run
+  them with `nice -n 19 ionice -c 3` and fewer jobs (`-j2`).
+
+### The daemon does not start after an update
+
+- `status=203/EXEC`: a stale `override.conf` points at a binary that is gone. See
+  [the section above](#the-daemon-does-not-start-status203exec).
+- An old installed `uscreen.service` can also carry an `ExecStop=... uscreen stop` line that stops a
+  daemon started in the meantime. `make install` copies the current unit; compare with
+  `scripts/uscreen.service` if in doubt.
+
+### "Connection refused. Is UScreen running on your PC?" right after restarting background services
+
+- **Looks like:** the tablet shows the message although the daemon runs.
+- **Why:** the tablet app always connects to `127.0.0.1` on the tablet and relies on `adb reverse`
+  tunnels. Restarting the adb server, or anything that restarts it (on the test laptop, restarting
+  the terminal and gateway services did), removes the tunnels. The daemon's watchdog puts them back
+  on its next check, about every 6 seconds.
+- **Check:** `adb reverse --list` should list `tcp:8890` and `tcp:8891` for the tablet.
+
+### The cursor on the tablet trails the real one by a few milliseconds
+
+- The tablet now draws the pointer itself (no `MUTTER_DEBUG_DISABLE_HW_CURSORS=1`, so no cursor
+  trails on the laptop). To look smooth it waits for the next move, which costs about 30 ms: the
+  pointer is drawn where the laptop's pointer was about 10 ms before the tablet's refresh.
+- **If it feels behind:** lower `DELAY_QUANTILE` (0.9) in `CursorMotion.kt`, at the cost of
+  occasional stalls. `SMOOTH = false` in `CursorLayer.kt` turns the smoothing off.
+- The old software-cursor flag was removed from `/etc/environment` by the owner (backup
+  `/etc/environment.bak-107`). Putting it back brings the cursor trails back.
+
+### HEVC is smoother on paper but adds lag
+
+- `uscreen tune` measured `hevc_vaapi` at 90 fps but about 65 ms of lag, against 28 to 34 ms for
+  `h264_vaapi`, because HEVC still goes through ffmpeg and the GPU copy; only H.264 has the
+  copy-free helper encode. Keep `h264_vaapi` unless the tablet cannot decode it.
+
+### The 10-bit setting does nothing on Intel
+
+- 10-bit only applies to NVENC HEVC (NVIDIA). On this laptop's VAAPI, HEVC is 8-bit only and H.264
+  never streams 10-bit, so a profile with 10-bit on still uses the helper encode. The first version of
+  that check refused the helper encode whenever 10-bit was on; it now asks whether 10-bit would
+  really be used.
+
+### `config.toml` looks rewritten after every save
+
+- Tablet tables come back in a different order on each save, and the log line "Config written"
+  lists changes such as `fps = 60 (was 90)` that did not happen: it compares tables of different
+  tablets after the reorder. Read the file itself (or load it with a TOML parser) to see the real
+  values. Cosmetic; not fixed yet.
+
+### Building from a second git worktree
+
+- A new worktree has no `android/local.properties` (git-ignored; Gradle stops with "SDK location
+  not found") and no `uscreen-pro-gui/node_modules` (`tauri: not found`). Copy the first and run
+  `npm ci` (or link the main checkout's folder when its `package-lock.json` is the same).
+- The Makefile's `BIN_DIR` breaks on a path with a space (`GITHUB PROJECTS`): a target that uses it
+  made two empty folders and removed `target/release/evdi_helper`. `build-all.sh` does not use it.
+
+### A black box behind the dock on the tablet
+
+- Not UScreen: Dash to Dock draws at 85 % opacity, and a dark window behind it shows through. The
+  laptop's own screen shows the same.
+
 ## FAQ
 
 **Does it need Wi-Fi or USB tethering?** No. A data cable with USB debugging is enough; Wi-Fi is optional.
@@ -97,3 +179,4 @@ The unit itself runs `~/.local/bin/uscreen --helper ~/.local/bin/evdi_helper sta
 - `docs/troubleshooting.md`, `docs/faq.md`, `SECURITY.md`
 - `host/src/cli/doctor/` (what the doctor checks)
 - `experiments_and_findings/100_hover_park_and_recorder.md`, `101_click_slop.md`, `102_pen_menu_and_desktop_layer.md`, `103_scanout_capture_dropped.md`, `104_screenshots_slow_with_virtual_displays.md`
+- `experiments_and_findings/107_cursor_research_baseline.md` (side effects found on 17 December 2026)
