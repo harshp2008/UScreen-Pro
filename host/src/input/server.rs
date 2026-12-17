@@ -269,6 +269,13 @@ impl InputServer {
             };
 
             info!("Input client: {}", peer);
+            // Cursor moves are small messages sent many times a second. With
+            // Nagle on, each one waits for the ACK of the one before, which adb
+            // delays by about 20 to 40 ms (experiment 107). The video socket
+            // already turns it off.
+            if let Err(e) = socket.set_nodelay(true) {
+                warn!("Input client {}: could not turn off Nagle: {}", peer, e);
+            }
             let cfg = config.clone();
             let settings = self.settings_tx.clone();
             let latency = self.latency.clone();
