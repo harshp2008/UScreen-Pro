@@ -173,7 +173,14 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         pointer_handoff: file_cfg.pointer_handoff,
     };
 
-    let (mode_tx, _) = watch::channel(pen_only);
+    let (mode_tx, _) = watch::channel(tray::TrayMode {
+        mode: if pen_only {
+            config::InputMode::Stylus
+        } else {
+            file_cfg.input_mode.unwrap_or_default()
+        },
+        style: file_cfg.stylus_style.clone(),
+    });
 
     let (settings_tx, settings_rx) = watch::channel(capture::EncoderSettings {
         encoder: encoder.clone(),
@@ -379,18 +386,27 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         }
     });
 
-    // Keep the tray's switch in step with slot 0's real mode (a GUI or tablet change).
+    // Keep the tray's ticks in step with slot 0's real mode and pen style (a GUI or tablet change).
     {
-        let mut slot0_pen = options::pen_only_rx(0);
+        let mut slot0 = options::options_rx(0);
         let tray_tx = mode_tx.clone();
         tokio::spawn(async move {
-            while slot0_pen.changed().await.is_ok() {
-                let stylus = *slot0_pen.borrow();
+            loop {
+                let now = {
+                    let o = slot0.borrow_and_update();
+                    tray::TrayMode {
+                        mode: o.input_mode,
+                        style: o.stylus_style.clone(),
+                    }
+                };
                 tray_tx.send_if_modified(|cur| {
-                    let changed = *cur != stylus;
-                    *cur = stylus;
+                    let changed = *cur != now;
+                    *cur = now;
                     changed
                 });
+                if slot0.changed().await.is_err() {
+                    break;
+                }
             }
         });
     }
@@ -403,36 +419,67 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     // already "stylus", the tablet's own mode "display", and the click was dropped). The switch
     // now changes the connected tablet's own mode when it has one, and the global default
     // otherwise (no tablet connected, or the tablet follows the default).
-    let (mode_request_tx, mut mode_request_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+    //
+    // Round 6 (same day): the tray has three modes and a pen style, so a request names which.
+    // The same rule holds for both: the connected tablet's own saved value when it has one,
+    // the global default otherwise.
+    let (mode_request_tx, mut mode_request_rx) =
+        tokio::sync::mpsc::unbounded_channel::<tray::TrayRequest>();
     let serial_rx_mode = serial_rx.clone();
     let mode_save_handle = tokio::spawn(async move {
-        while let Some(pen_only) = mode_request_rx.recv().await {
+        while let Some(req) = mode_request_rx.recv().await {
             let mut cfg = config::FileConfig::load();
-            let want = if pen_only {
-                config::InputMode::Stylus
-            } else {
-                config::InputMode::Display
-            };
             let connected = serial_rx_mode.borrow().clone();
-            let own = connected
-                .as_ref()
-                .and_then(|s| cfg.tablets.get_mut(s))
-                .filter(|p| p.input_mode.is_some());
-            let changed = match own {
-                Some(p) => {
-                    if p.input_mode == Some(want) {
-                        false
-                    } else {
-                        info!(
-                            "Tray: tablet {} switched to {:?} (its own saved mode)",
-                            connected.as_deref().unwrap_or("?"),
-                            want
-                        );
-                        p.input_mode = Some(want);
-                        true
+            let who = connected.clone().unwrap_or_else(|| "?".into());
+            let changed = match req {
+                tray::TrayRequest::Mode(want) => {
+                    let own = connected
+                        .as_ref()
+                        .and_then(|s| cfg.tablets.get_mut(s))
+                        .filter(|p| p.input_mode.is_some());
+                    match own {
+                        Some(p) if p.input_mode == Some(want) => false,
+                        Some(p) => {
+                            info!(
+                                "Tray: tablet {} switched to {:?} (its own saved mode)",
+                                who, want
+                            );
+                            p.input_mode = Some(want);
+                            true
+                        }
+                        None => {
+                            let c = cfg.set_global_mode(want);
+                            if c {
+                                info!("Tray: default mode set to {:?}", want);
+                            }
+                            c
+                        }
                     }
                 }
-                None => cfg.set_global_stylus(pen_only),
+                tray::TrayRequest::PenStyle(style) => {
+                    let style = config::clean_stylus_style(&style);
+                    let own = connected
+                        .as_ref()
+                        .and_then(|s| cfg.tablets.get_mut(s))
+                        .filter(|p| p.stylus_style.is_some());
+                    match own {
+                        Some(p) if p.stylus_style.as_deref() == Some(style.as_str()) => false,
+                        Some(p) => {
+                            info!(
+                                "Tray: tablet {} pen style set to {} (its own saved style)",
+                                who, style
+                            );
+                            p.stylus_style = Some(style);
+                            true
+                        }
+                        None if cfg.stylus_style == style => false,
+                        None => {
+                            info!("Tray: default pen style set to {}", style);
+                            cfg.stylus_style = style;
+                            true
+                        }
+                    }
+                }
             };
             if !changed {
                 continue;

@@ -1,21 +1,19 @@
 //! Unit tests of `config/mod.rs`. Moved out of the file so the code and its tests read separately; they see its private items through `use super::*`.
 
-/// The tray toggle changes only the global stylus default and nothing else.
+/// The tray's mode choice sets the global default, and reports no change when it is already set.
 #[test]
-fn the_tray_toggle_changes_only_the_stylus_default() {
+fn the_tray_sets_the_global_mode() {
     let mut c = FileConfig::default();
-    assert!(c.set_global_stylus(true));
+    assert!(c.set_global_mode(InputMode::Stylus));
     assert_eq!(c.input_mode, Some(InputMode::Stylus));
     assert!(
-        !c.set_global_stylus(true),
+        !c.set_global_mode(InputMode::Stylus),
         "already Stylus: nothing to write"
     );
-    assert!(c.set_global_stylus(false));
-    assert_eq!(c.input_mode, Some(InputMode::Display));
-    // A Touchpad default chosen separately survives the switch being turned off.
-    c.input_mode = Some(InputMode::Touchpad);
-    assert!(!c.set_global_stylus(false));
+    assert!(c.set_global_mode(InputMode::Touchpad));
     assert_eq!(c.input_mode, Some(InputMode::Touchpad));
+    assert!(c.set_global_mode(InputMode::Display));
+    assert_eq!(c.input_mode, Some(InputMode::Display));
 }
 
 /// Pen button and stylus style names are trimmed, lowercased and replaced by the default when unknown.
