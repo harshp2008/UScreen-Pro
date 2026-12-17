@@ -195,3 +195,88 @@ because the systemd user manager keeps the old environment). That is the owner's
 - B1: a host whose version differs from the tablet app reinstalls the app on its own during a
   normal start. Above.
 - B2: `uscreen.service` points at an empty `target/release` (203/EXEC). Above.
+
+## Feasibility check: does EVDI send cursor events with hardware cursors on? (17 Dec 2026, 11:18–11:20 IST)
+
+Setup:
+- Harsh removed `MUTTER_DEBUG_DISABLE_HW_CURSORS=1` from /etc/environment (`sudo sed -i.bak-107 ...`, backup /etc/environment.bak-107) and rebooted. Boot 11:15:59 IST.
+- Checked: 0 `MUTTER_DEBUG` entries in the gnome-shell (pid 6616) environment and in the systemd user manager environment. Mutter uses its hardware cursor.
+- His own build (f99fb67-dirty, matches the tablet app, no reinstall) started as transient unit `uscreen-cursorcheck` with `USCREEN_CURSOR_EVENTS=1`:
+  `systemd-run --user --unit=uscreen-cursorcheck --collect --setenv=USCREEN_CURSOR_EVENTS=1 ~/.local/bin/uscreen --helper ~/.local/bin/evdi_helper start`
+- Harsh moved the mouse on the tablet screen for about 10 s (11:19:18–11:19:32).
+
+Result (counted from the unit journal with `grep -c`):
+- ON_CURSOR lines total: **469**. ON_CURSOR_MOVE: **448**. ON_CURSOR_SET: **21**.
+- MOVE events per second while the mouse was on the tablet: 46, 58, 50, 60, 57, 48 (11:19:19–24), then 38, 41 (11:19:30–31). That is close to the 60 Hz refresh, compared with about 10 picture grabs a second.
+- SET: `enabled=1 hot=(0,0) size=(64x64)` when the pointer enters the virtual screen, `enabled=0` when it leaves (last line 11:19:32.487).
+- Coordinates are in virtual-screen pixels (seen x 92..1492, y 711..1396 on 2560x1600).
+
+Verdict: **EVDI does deliver cursor position and shape events with hardware cursors on.** The invisible cursor in experiment 56 was nothing drawing those events, not missing events. The tablet-drawn cursor (option B) is possible on the EVDI side, and it could move about 5 times as often as the picture does today.
+
+Not verified yet:
+- whether trails show on the laptop screen (asked Harsh);
+- whether hot spot (0,0) is right for every cursor shape (text beam, hand);
+- the cursor image contents (the helper only logs size and hot spot).
+
+State left running: `uscreen-cursorcheck` (his own build). The tablet shows no arrow in this mode until the tablet-drawn cursor exists.
+Undo for the flag: `sudo cp /etc/environment.bak-107 /etc/environment`, then reboot.
+
+## Tablet-drawn cursor: first build (17 Dec 2026, 11:25–11:38 IST)
+
+Harsh saw no trails on the laptop during the feasibility check (11:53 IST message). He said to go ahead and build it, and that he will report within a week if trails come back.
+
+Branch `feat/tablet-drawn-cursor`, commit `8a14e40`, built on `wip/dynamic-pen-gnome-only-2026-11-24` (`aa6b0c9`, his working version). Worktree: `~/Documents/GITHUB PROJECTS/UScreen-tabletcursor-wt`. Not pushed.
+
+What changed (10 files, +731 / −8):
+- **evdi_helper** (`host/evdi/helper_events.h`): forwards cursor events on stdout as one atomic line each.
+  - `CURSOR_SET <enabled> <id> <w> <h> <hot_x> <hot_y> [<base64>]`. The id is an FNV-1a hash of the picture. The base64 ARGB8888 pixels are sent only the first time an id is seen.
+  - `CURSOR_MOVE <x> <y> <mode_w> <mode_h>`.
+  - Per-move stderr logging is replaced by a count in the 5 s stats line.
+  - A picture that is not ARGB8888, is over 512 px, or has a bad stride is reported as hidden, not drawn.
+- **daemon** (`host/src/net/cursor.rs`, new):
+  - Keeps the latest shape and position per tablet slot in `watch` channels, so a slow link only ever sees the newest position.
+  - The input WebSocket sends `cursor_shape` and `cursor` JSON. Pixels go once per connection per picture.
+  - Moves travel on the input socket, never queued behind video frames.
+  - The cursor is hidden when the helper stops.
+- **app**:
+  - `CursorOverlayView` is a transparent, non-clickable view stacked over the video SurfaceView in a FrameLayout. It returns false for touch and hover, so input capture on the SurfaceView is unchanged.
+  - It draws the picture at the reported spot, scaled to the view.
+  - It hides the arrow when the host hides it, when a picture can't be decoded, and when the socket drops.
+  - `CursorPixels` converts DRM premultiplied little-endian pixels to straight-alpha ARGB.
+- **Off by default:** without `USCREEN_CURSOR_EVENTS=1`, the helper prints no cursor lines and the app draws nothing.
+
+Tests:
+- Host: 7 new unit tests in `net::cursor`. Full suite: **225 passed, 0 failed, 2 ignored**.
+- App: 4 new unit tests (`CursorPixelsTest`): **4 passed, 0 failed**.
+- Not yet run on the tablet.
+
+Test build (version `8a14e40-tc1`, kept out of `~/.local/bin`) in `~/.local/share/uscreen-research/107/build/`:
+
+| File | sha256 (first 8) |
+|---|---|
+| `uscreen` | 07daca87 |
+| `evdi_helper` | 34d43168 |
+| `dist/app-debug.apk` | 44b950ba |
+
+His live files are unchanged: `~/.local/bin/uscreen` 6bc9cfef, `~/.local/bin/evdi_helper` ed013fa8, `~/.local/share/uscreen/app-debug.apk` 38cf10ec.
+
+How the test app gets on the tablet, and back:
+- `find_apk` picks the newest APK among `~/.local/share/uscreen/app-debug.apk` and `dist/app-debug.apk` next to the running binary.
+- The test host therefore installs the test app (`adb install -r`, same debug key, so the app's settings are kept).
+- When his own build is restarted, the version mismatch makes it reinstall his 24 Nov app (bug B1 working as a rollback).
+
+Build notes:
+- `make build-helper` and `build-all.sh` copy into `~/.local/bin`, so they were not used.
+- Gradle 8.11 fails under JDK 25 (error "25.0.5.1"); the build used `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`.
+
+Test list (waits on Harsh's yes to put the test app on the tablet):
+1. Arrow follows the mouse on the tablet; no ghost left on the laptop or tablet when crossing.
+2. Shape changes: text beam, link hand, resize arrows.
+3. An app or game with its own cursor picture: the tablet must draw that picture, not GNOME's arrow.
+4. A game that hides the cursor and draws its own: the tablet must draw nothing (no double cursor).
+5. Pointer lock / relative mouse: the cursor is hidden while locked.
+6. A full-screen window on the tablet while the laptop keeps its top bar.
+7. S Pen hover: check for a second dot from Android's own hover pointer.
+8. Latency against the 107 baseline (75 ms capture-to-screen for the picture).
+
+Not verified yet: everything on the tablet. It is also unknown whether mutter falls back to painting large or scaled cursors itself, which would put them in the video (no double cursor expected, because EVDI then reports the plane as hidden).

@@ -16,7 +16,7 @@ so that any fix can be compared against it.
 | **ID** | 107 |
 | **Date** | 2026-12-17 |
 | **Build** | `f99fb67-dirty` (the owner's build, host and tablet app) |
-| **Verdict** | baseline only: about 75 ms from capture to tablet screen, about 37 frames per second, no fix tried yet |
+| **Verdict** | baseline about 75 ms and 37 fps; normal cursor sends 46 to 60 moves a second with no trails; tablet-drawn cursor built, not yet tried on the tablet |
 | **Raw results** | kept on the laptop, not published |
 
 ## What was tested
@@ -100,13 +100,65 @@ buffering).
   neither. That supports a tablet-drawn cursor, but it is not tested yet.
 - This is the baseline a cursor fix has to match or beat.
 
+## Before any change: the working version is safe
+
+The owner's 13 uncommitted files from 24 November were copied to a backup folder on the laptop.
+With his yes, they were also pushed to GitHub as the branch `wip/dynamic-pen-gnome-only-2026-11-24`
+(`aa6b0c9`). All the work below starts from that branch, so his working version can always be
+rebuilt.
+
+## Feasibility check: does the laptop send cursor events with the normal cursor? (11:18 to 11:20 IST)
+
+The owner removed `MUTTER_DEBUG_DISABLE_HW_CURSORS=1` and rebooted. His own UScreen build was then
+started with `USCREEN_CURSOR_EVENTS=1`, which asks EVDI to report the cursor instead of painting it
+into the picture.
+
+- Measured: 469 cursor events in about 15 seconds of mouse movement on the tablet screen. 448 were
+  moves and 21 were shape or visibility changes.
+- Measured: about 46 to 60 moves a second while the mouse moved. The software cursor managed about 10.
+- Read from the log: the cursor is 64 by 64 pixels, its hot spot is the top-left corner, and it is
+  reported hidden when the mouse leaves the tablet screen.
+- Owner's check: no trails on the laptop screen.
+- In this mode the tablet shows no arrow at all, because nothing draws it yet. That is what the
+  build below adds.
+
+## First build of the tablet-drawn cursor (11:25 to 11:38 IST)
+
+Branch `feat/tablet-drawn-cursor`, commit `8a14e40`. Not pushed. Off unless
+`USCREEN_CURSOR_EVENTS=1` is set.
+
+- The helper passes each cursor move and cursor picture to the host as one line. A picture is sent
+  once and then named by a short id.
+- The host passes them to the tablet on the input connection, not behind the video, and always
+  keeps only the newest position.
+- The tablet app draws the picture in a see-through layer over the video. The layer ignores touch
+  and pen, so input works as before.
+- Tests: host 225 passed, 0 failed, 2 ignored (7 new). App 4 passed, 0 failed (4 new).
+- A separate test build, version `8a14e40-tc1`, is kept outside the owner's install folders. His
+  own files are unchanged.
+
+Planned checks on the tablet, waiting on the owner's yes:
+
+1. The arrow follows the mouse and leaves no ghost on either screen.
+2. The shape changes over text, links and window edges.
+3. An app or game with its own cursor picture shows that picture, not the GNOME arrow.
+4. A game that hides the cursor and draws its own shows only one cursor.
+5. Pointer lock (relative mouse) hides the cursor.
+6. A full-screen window on the tablet leaves the laptop's top bar in place.
+7. S Pen hover does not add a second dot.
+8. Delay compared with the baseline above.
+
+To go back: stop the test build and start the owner's own build. The version check then puts his
+24 November app back on the tablet by itself.
+
 ## Not verified
 
 - What the 48 ms encode stage actually measures and why it is so steady. Not checked.
 - Whether the power-saver profile adds to it. Not checked.
 - When the trails come back, and after how long a session.
 - How long the cursor takes to cross between screens, and whether it stutters.
-- The hardware-cursor test (needs a log-out) and any prototype fix. Not run.
+- The tablet-drawn cursor on the real tablet. Not run yet.
+- Whether trails come back after days with the normal cursor.
 
 ## Sources
 
