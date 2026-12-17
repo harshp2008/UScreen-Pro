@@ -1,7 +1,7 @@
 ---
 title: "49 Final UI logic fixes and cleanup"
 sidebar:
-  order: 34
+  order: 36
   label: "49 Final UI logic fixes and cleanup"
 ---
 

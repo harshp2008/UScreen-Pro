@@ -3,6 +3,7 @@
 
 pub mod commands;
 pub mod doctor;
+pub mod tune;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -102,6 +103,31 @@ pub(crate) enum Commands {
         /// Render node to check; an explicit empty value selects a device automatically
         #[arg(long)]
         vaapi_device: Option<String>,
+        /// Check 10-bit (HEVC Main10) encoding instead, as the stream uses it with 10-bit on
+        #[arg(long)]
+        ten_bit: bool,
+    },
+    /// Try encoders, quality and bitrate ceilings on the connected tablet and pick the setting with
+    /// the least lag that still holds the frame rate (the tablet blanks briefly at each change)
+    Tune {
+        /// Tablet to tune; the connected one with a saved profile when omitted
+        #[arg(long)]
+        serial: Option<String>,
+        /// Seconds to measure each setting
+        #[arg(long, default_value_t = 8)]
+        secs: u64,
+        /// Keep the winner (otherwise the original settings are put back and the winner is printed)
+        #[arg(long)]
+        apply: bool,
+        /// Also try software x264 (heavy on the CPU)
+        #[arg(long)]
+        software: bool,
+        /// Do not show the moving mpv test picture
+        #[arg(long)]
+        no_content: bool,
+        /// Monitor connector of the tablet's screen, for the test picture
+        #[arg(long, default_value = "DVI-I-1")]
+        screen: String,
     },
     /// Diagnose the whole setup and report what is wrong
     Doctor {

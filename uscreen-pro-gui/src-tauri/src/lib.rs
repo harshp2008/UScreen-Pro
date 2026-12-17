@@ -21,6 +21,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             config::get_config,
             display::display_auto_percent,
+            display::dynamic_pen_available,
             config::save_config,
             config::save_device_profile,
             config::save_curve_presets,

@@ -79,6 +79,13 @@ static void on_mode_changed(struct evdi_mode mode, void *user_data) {
     g_fill = NULL;
     g_latest = NULL;
     g_write = NULL;
+    /* The encoder's surfaces still point into the leaked buffers; the writer
+       tears them down when it gets going again. */
+    if (g_enc_enabled)
+      g_enc_reset_pending = 1;
+  } else if (g_enc_enabled) {
+    /* Surfaces wrap the buffers freed below: drop them first. */
+    enc_destroy();
   }
 
   /* The kernel must drop its reference to the old framebuffer BEFORE we
@@ -120,12 +127,21 @@ static void on_mode_changed(struct evdi_mode mode, void *user_data) {
 
   /* Packed buffers hold NV12 (Y plane + half-size interleaved CbCr). */
   g_packed_size = g_out_w * g_out_h * 3 / 2;
+  /* Page aligned, and whole pages long: the in-helper encoder wraps these
+     buffers as VA surfaces, which needs both. Harmless otherwise. */
+  size_t nv12_alloc = ((size_t)g_packed_size + 4095) & ~(size_t)4095;
   free(g_fill);
-  g_fill = malloc(g_packed_size);
+  g_fill = NULL;
+  if (posix_memalign((void **)&g_fill, 4096, nv12_alloc))
+    g_fill = NULL;
   free(g_latest);
-  g_latest = malloc(g_packed_size);
+  g_latest = NULL;
+  if (posix_memalign((void **)&g_latest, 4096, nv12_alloc))
+    g_latest = NULL;
   free(g_write);
-  g_write = malloc(g_packed_size);
+  g_write = NULL;
+  if (posix_memalign((void **)&g_write, 4096, nv12_alloc))
+    g_write = NULL;
 
   /* Fresh buffers hold nothing, so every row is stale in all of them. */
   g_chroma_rows = g_out_h / 2;
@@ -227,21 +243,127 @@ static void on_crtc_state(int state, void *user_data) {
   fprintf(stderr, "[evdi-helper] CRTC state: %d\n", state);
 }
 
-/* EVDI cursor-set event: logged only (the pointer is drawn by the compositor, not captured here). */
-static void on_cursor_set(struct evdi_cursor_set cursor_set, void *user_data) {
-  (void)user_data;
-  fprintf(stderr,
-          "[evdi-helper] ON_CURSOR_SET enabled=%d hot=(%d,%d) size=(%ux%u)\n",
-          cursor_set.enabled, cursor_set.hot_x, cursor_set.hot_y,
-          cursor_set.width, cursor_set.height);
+/*
+ * Tablet-drawn cursor (experiment 107). With cursor events on, EVDI leaves the
+ * pointer out of the grabbed frames and hands it over here instead: its shape
+ * (cursor_set) and the top-left corner of the cursor plane (cursor_move). Both
+ * are forwarded to the daemon on stdout so the tablet can draw the pointer on
+ * top of the video itself, at the rate the pointer moves (measured 46-60 per
+ * second) instead of the rate frames are grabbed (about 10 per second).
+ *
+ * Lines (one per event, written atomically):
+ *   CURSOR_SET <enabled> <id> <w> <h> <hot_x> <hot_y> [<base64>]
+ *   CURSOR_MOVE <x> <y> <mode_w> <mode_h>
+ * <id> is a hash of the image; the base64 ARGB8888 pixels (little-endian
+ * words, rows packed, alpha premultiplied as DRM delivers them) follow only
+ * the first time an id is seen in a row, so re-showing the same arrow costs a
+ * few bytes. A disabled cursor (hidden, or the pointer left this output) is
+ * `CURSOR_SET 0 0 0 0 0 0`.
+ */
+#define CURSOR_MAX_DIM 512u
+#define DRM_FMT_ARGB8888 0x34325241u /* fourcc 'AR24' */
+
+static uint32_t g_cursor_last_id = 0;
+static unsigned long g_cursor_moves = 0;
+static unsigned long g_cursor_sets = 0;
+
+static const char k_b64[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/* Base64 of `len` bytes into `out` (needs 4*ceil(len/3)+1 bytes); returns the length written. */
+static size_t b64_encode(const uint8_t *in, size_t len, char *out) {
+  size_t o = 0, i = 0;
+  for (; i + 2 < len; i += 3) {
+    uint32_t v = ((uint32_t)in[i] << 16) | ((uint32_t)in[i + 1] << 8) | in[i + 2];
+    out[o++] = k_b64[(v >> 18) & 63];
+    out[o++] = k_b64[(v >> 12) & 63];
+    out[o++] = k_b64[(v >> 6) & 63];
+    out[o++] = k_b64[v & 63];
+  }
+  if (i < len) {
+    uint32_t v = (uint32_t)in[i] << 16;
+    if (i + 1 < len)
+      v |= (uint32_t)in[i + 1] << 8;
+    out[o++] = k_b64[(v >> 18) & 63];
+    out[o++] = k_b64[(v >> 12) & 63];
+    out[o++] = (i + 1 < len) ? k_b64[(v >> 6) & 63] : '=';
+    out[o++] = '=';
+  }
+  out[o] = '\0';
+  return o;
 }
 
-/* EVDI cursor-move event: logged only. */
+/* Write one whole line to stdout without another thread's line landing inside it. */
+static void emit_line(const char *line) {
+  flockfile(stdout);
+  fputs(line, stdout);
+  fputc('\n', stdout);
+  fflush(stdout);
+  funlockfile(stdout);
+}
+
+/* EVDI cursor-set event: forward the cursor's visibility and image to the daemon. */
+static void on_cursor_set(struct evdi_cursor_set cursor_set, void *user_data) {
+  (void)user_data;
+  g_cursor_sets++;
+  uint32_t w = cursor_set.width, h = cursor_set.height;
+  int usable = cursor_set.enabled && cursor_set.buffer && w > 0 && h > 0 &&
+               w <= CURSOR_MAX_DIM && h <= CURSOR_MAX_DIM &&
+               cursor_set.stride >= w * 4 &&
+               (uint64_t)cursor_set.stride * h <= cursor_set.buffer_length &&
+               cursor_set.pixel_format == DRM_FMT_ARGB8888;
+  fprintf(stderr,
+          "[evdi-helper] ON_CURSOR_SET enabled=%d hot=(%d,%d) size=(%ux%u) "
+          "fmt=0x%x stride=%u len=%u%s\n",
+          cursor_set.enabled, cursor_set.hot_x, cursor_set.hot_y, w, h,
+          cursor_set.pixel_format, cursor_set.stride, cursor_set.buffer_length,
+          (cursor_set.enabled && !usable) ? " (image not usable: hidden on tablet)" : "");
+  if (!usable) {
+    emit_line("CURSOR_SET 0 0 0 0 0 0");
+    return;
+  }
+  size_t row = (size_t)w * 4, px_bytes = row * h;
+  uint8_t *px = malloc(px_bytes);
+  char *line = malloc(96 + 4 * ((px_bytes + 2) / 3) + 1);
+  if (!px || !line) {
+    free(px);
+    free(line);
+    emit_line("CURSOR_SET 0 0 0 0 0 0");
+    return;
+  }
+  /* Pack the rows and hash them (FNV-1a over size, hot spot and pixels). */
+  uint32_t id = 2166136261u;
+  const uint8_t *src = (const uint8_t *)cursor_set.buffer;
+  for (uint32_t y = 0; y < h; y++)
+    memcpy(px + y * row, src + (size_t)y * cursor_set.stride, row);
+  uint32_t meta[4] = {w, h, (uint32_t)cursor_set.hot_x, (uint32_t)cursor_set.hot_y};
+  for (size_t i = 0; i < sizeof meta; i++)
+    id = (id ^ ((const uint8_t *)meta)[i]) * 16777619u;
+  for (size_t i = 0; i < px_bytes; i++)
+    id = (id ^ px[i]) * 16777619u;
+  if (id == 0)
+    id = 1; /* 0 means "no image" */
+  int n = snprintf(line, 96, "CURSOR_SET 1 %u %u %u %d %d", id, w, h,
+                   cursor_set.hot_x, cursor_set.hot_y);
+  if (id != g_cursor_last_id) {
+    line[n++] = ' ';
+    b64_encode(px, px_bytes, line + n);
+    g_cursor_last_id = id;
+  }
+  emit_line(line);
+  free(px);
+  free(line);
+}
+
+/* EVDI cursor-move event: forward the cursor plane's top-left corner, in this output's pixels. */
 static void on_cursor_move(struct evdi_cursor_move cursor_move,
                            void *user_data) {
   (void)user_data;
-  fprintf(stderr, "[evdi-helper] ON_CURSOR_MOVE pos=(%d,%d)\n", cursor_move.x,
-          cursor_move.y);
+  char line[96];
+  g_cursor_moves++;
+  snprintf(line, sizeof line, "CURSOR_MOVE %d %d %d %d", cursor_move.x,
+           cursor_move.y, g_mode_w, g_mode_h);
+  emit_line(line);
 }
 
 /*
@@ -347,6 +469,14 @@ static void run_event_loop(evdi_handle handle) {
       fprintf(stderr,
               "[evdi-helper] writes: fresh %lld, flush armed %lld sent %lld blocked-by-ghost-guard %lld\n",
               g_fresh_sent_n, g_flush_armed_n, g_flush_sent_n, g_flush_blocked_n);
+      if (g_cursor_moves || g_cursor_sets) {
+        /* Tablet-drawn cursor: events forwarded in the last window. */
+        fprintf(stderr, "[evdi-helper] cursor events: %lu moves (%.1f/s), %lu shape/visibility\n",
+                g_cursor_moves, elapsed > 0 ? g_cursor_moves / elapsed : 0.0,
+                g_cursor_sets);
+        g_cursor_moves = 0;
+        g_cursor_sets = 0;
+      }
       fprintf(stderr,
               "[evdi-helper] stages: req→ready avg %.1fms (%d waited, %d imm), "
               "grab avg %.1fms, conv avg %.1fms, write avg %.1fms\n",
@@ -364,6 +494,16 @@ static void run_event_loop(evdi_handle handle) {
       g_conv_n = 0;
       g_write_sum_us = 0;
       g_write_n = 0;
+      if (g_enc_enabled && g_enc_n > 0) {
+        fprintf(stderr,
+                "[evdi-helper] encode: %lld frames, avg %.1fms, %.1f kB/frame, %lld copied, %s\n",
+                g_enc_n, g_enc_sum_us / 1000.0 / g_enc_n, g_enc_bytes / 1024.0 / g_enc_n,
+                g_enc_copied_n, g_enc_zero_copy ? "zero-copy" : "copy");
+        g_enc_n = 0;
+        g_enc_sum_us = 0;
+        g_enc_bytes = 0;
+        g_enc_copied_n = 0;
+      }
 
       /* Capture-side latency: grab → convert → into the encoder's FIFO. */
       pthread_mutex_lock(&g_swap_mutex);

@@ -83,9 +83,10 @@ pub(in crate::input) fn apply_pen(
     s: &PenSample,
 ) {
     let (abs_x, abs_y, action, eraser) = (s.x, s.y, s.action, s.eraser);
+    let style = opts.effective_stylus_style();
     // Ghost tracking: both devices follow the pen. Not on X11, where the tablet already drives the
     // one core pointer, and not without the absolute pointer.
-    if opts.stylus_style == "auto" && guard.has_pointer() && !session_is_x11() {
+    if style == "auto" && guard.has_pointer() && !session_is_x11() {
         let to_pen = route_to_pen(&opts.stylus_art_apps);
         guard.auto_pen(
             s,
@@ -95,11 +96,8 @@ pub(in crate::input) fn apply_pen(
         );
         return;
     }
-    // Stylus mode as a mouse: the pen is the pointer, its tip the left button.
-    if opts.input_mode == crate::config::InputMode::Stylus
-        && opts.stylus_style == "mouse"
-        && guard.has_pointer()
-    {
+    // The pen as a mouse (Stylus mode or an extended display): the pen is the pointer, its tip the left button.
+    if style == "mouse" && guard.has_pointer() {
         if !eraser || action >= 4 {
             guard.pen_as_mouse(
                 abs_x,

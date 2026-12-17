@@ -1,7 +1,7 @@
 ---
 title: "33 Institutional Multi-System UX & Architectural Overhaul: Interactive Onboarding,..."
 sidebar:
-  order: 20
+  order: 22
   label: "33 Institutional Multi-System UX & Architectural Overhaul: I"
 ---
 

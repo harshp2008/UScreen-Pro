@@ -8,6 +8,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# Build at low priority so a tablet that is streaming right now does not stutter (compiling at full
+# priority took the laptop's load to 14 and the stream to 3-16 fps on 17 Dec 2026). USCREEN_BUILD_NICE=0 builds at full speed.
+renice -n "${USCREEN_BUILD_NICE:-10}" -p $$ >/dev/null 2>&1 || true
+ionice -c 3 -p $$ >/dev/null 2>&1 || true
+
 # 1. Deterministic version string extraction
 GIT_HASH=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 IS_DIRTY=$(git status --porcelain 2>/dev/null || true)
@@ -146,6 +151,9 @@ if systemctl --user is-active --quiet uscreen.service 2>/dev/null; then
     echo "==> Restarting uscreen.service so the new daemon (and tray) replaces the old one..."
     systemctl --user restart uscreen.service && echo "  ✓ uscreen.service restarted"
 fi
+if ! systemctl --user is-active --quiet uscreen.service 2>/dev/null && pgrep -x uscreen >/dev/null; then
+    echo "  ! A uscreen daemon is running outside uscreen.service; it keeps the old version until you restart it" >&2
+fi
 
 # 5d. The build closes the desktop app; open it again so the new version is what is on screen. A terminal without a
 #     graphical environment borrows the session's from systemd.
@@ -188,6 +196,29 @@ command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t 
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS_DIR" 2>/dev/null || true
 if command -v desktop-file-validate >/dev/null 2>&1; then desktop-file-validate "$APPS_DIR/uscreen-pro.desktop" && echo "  ✓ $APPS_DIR/uscreen-pro.desktop (valid)"; else echo "  ✓ $APPS_DIR/uscreen-pro.desktop"; fi
 cmp -s "$ICON_SRC/icon.png" "$ICON_ROOT/512x512/apps/uscreen-pro.png" && echo "  ✓ $ICON_ROOT/512x512/apps/uscreen-pro.png" || { echo "  ✗ icon install mismatch" >&2; exit 1; }
+
+# 7. One version everywhere. The settings app, the daemon and the helper above share
+#    GIT_VERSION_STRING. The tablet app is updated by the daemon itself: on connect it compares the
+#    tablet's version with its own and installs ~/.local/share/uscreen/app-debug.apk when they differ.
+#    Wait for that here, so the build ends with all three on one version (or says which is not).
+echo ""
+echo "==> Checking versions (desktop app, daemon, connected tablets)..."
+echo "  desktop app + daemon: $("$BIN_DIR/uscreen" --version 2>/dev/null | awk '{print $NF}')"
+if command -v adb >/dev/null 2>&1 && systemctl --user is-active --quiet uscreen.service 2>/dev/null; then
+    for serial in $(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}'); do
+        ver=""
+        for _ in $(seq 1 45); do
+            ver=$(adb -s "$serial" shell dumpsys package com.uscreen 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r')
+            [ "$ver" = "$GIT_VERSION_STRING" ] && break
+            sleep 2
+        done
+        if [ "$ver" = "$GIT_VERSION_STRING" ]; then
+            echo "  ✓ tablet $serial: $ver"
+        else
+            echo "  ! tablet $serial still has ${ver:-no app}; it updates the next time it connects" >&2
+        fi
+    done
+fi
 
 echo ""
 echo "=========================================================="

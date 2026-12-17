@@ -1,7 +1,7 @@
 ---
 title: "37 UScreen Pro — Institutional UI/UX Overhaul, 8-Step Onboarding Wizard, QR Pairing Fix,..."
 sidebar:
-  order: 24
+  order: 26
   label: "37 UScreen Pro — Institutional UI/UX Overhaul, 8-Step Onboar"
 ---
 

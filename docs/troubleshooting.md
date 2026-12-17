@@ -88,3 +88,11 @@ number is not meaningful.
 
 Open an issue with the output of `uscreen doctor` and the daemon log, or ask in
 [Discussions](https://github.com/majmichu1/UScreen/discussions).
+
+## Side effects found on 17 December 2026
+
+The list of side effects and things to watch from record 107 (power-saver lag, builds starving the
+stream, a stale service file, adb tunnels lost when the adb server restarts, the tablet cursor's
+30 ms wait, HEVC lag, 10-bit only on NVIDIA, `config.toml` reordering, building from a second
+worktree) is on the website's Troubleshooting page, section "Side effects and things to watch", and
+in `experiments_and_findings/107_cursor_research_baseline.md`.

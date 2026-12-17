@@ -1,7 +1,7 @@
 ---
 title: "102 Codebase cleanup, the desktop layer, and the pen's long-press menu"
 sidebar:
-  order: 61
+  order: 63
   label: "102 Codebase cleanup, the desktop layer, and the pen's long-"
 ---
 

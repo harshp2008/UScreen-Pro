@@ -4,13 +4,13 @@ pkgver=1.2.12
 pkgrel=1
 pkgdesc="Use an Android tablet as a USB second display and graphics tablet (KDE Wayland)"
 arch=('x86_64')
-url="https://github.com/majmichu1/UScreen"
+url="https://github.com/harshp2008/UScreen-Pro"
 license=('MIT')
 depends=('evdi-dkms' 'ffmpeg' 'android-tools' 'gtk4')
 makedepends=('cargo' 'gcc' 'pkgconf' 'libdrm' 'nodejs' 'npm')
 install=uscreen.install
 _evdi=v1.15.0
-source=("$pkgname-$pkgver.tar.gz::https://github.com/majmichu1/UScreen/archive/refs/tags/v$pkgver.tar.gz"
+source=("$pkgname-$pkgver.tar.gz::https://github.com/harshp2008/UScreen-Pro/archive/refs/tags/v$pkgver.tar.gz"
         "evdi-$_evdi.tar.gz::https://github.com/DisplayLink/evdi/archive/refs/tags/$_evdi.tar.gz")
 sha256sums=('SKIP' 'SKIP')
 

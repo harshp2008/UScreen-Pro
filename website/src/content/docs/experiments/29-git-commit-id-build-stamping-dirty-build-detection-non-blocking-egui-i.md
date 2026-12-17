@@ -1,7 +1,7 @@
 ---
 title: "29 Git Commit ID Build Stamping, Dirty Build Detection, Non-Blocking egui Installer..."
 sidebar:
-  order: 19
+  order: 21
   label: "29 Git Commit ID Build Stamping, Dirty Build Detection, Non-"
 ---
 

@@ -2,7 +2,8 @@
  * The input-mode picker (ModeSection) and the settings of the active input mode (ModePanel): stylus, touchpad or screen.
  * Owns the rows and their wording; the values and saving live in App.tsx.
  */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Segmented, Select } from "../ui/controls";
 import { Columns, Section, SettingRow, SliderRow, SwitchRow } from "../ui/layout";
 import {
@@ -63,6 +64,12 @@ export function ModePanel({
   /** Drawing-tablet and pen-menu sections (global only). */
   stylusExtra?: ReactNode;
 }) {
+  // Dynamic only works on GNOME (Wayland); elsewhere a stored "auto" is shown, and acts, as Mouse.
+  const [dynamicPen, setDynamicPen] = useState(true);
+  useEffect(() => {
+    invoke<boolean>("dynamic_pen_available").then(setDynamicPen).catch(() => {});
+  }, []);
+  const penStyle = !dynamicPen && v.stylus_style === "auto" ? "mouse" : v.stylus_style;
   const ov = overrideOf({ values: v, onChange, override });
   if (mode === "display") {
     return (
@@ -201,18 +208,18 @@ export function ModePanel({
         <Section title="Pen">
           <SettingRow
             label="Pen acts as"
-            tip="Dynamic: a pointer, plus pressure and tilt in drawing apps. Mouse: a plain pointer. Graphics tablet: drawing only."
+            tip="Dynamic: a pointer, plus pressure and tilt in drawing apps. Mouse: a plain pointer. Pen: drawing only."
             override={ov("stylus_style", labelOf(STYLUS_STYLES, v.stylus_style))}
           >
             <Select
               label="Pen acts as"
-              value={v.stylus_style}
-              options={STYLUS_STYLES}
+              value={penStyle}
+              options={dynamicPen ? STYLUS_STYLES : STYLUS_STYLES.filter((o) => o.value !== "auto")}
               className="w-52"
               onValueChange={(stylus_style) => onChange({ stylus_style })}
             />
           </SettingRow>
-          {(v.stylus_style === "mouse" || v.stylus_style === "auto") && (
+          {(penStyle === "mouse" || penStyle === "auto") && (
             <>
               <SettingRow
                 label="Pen button"

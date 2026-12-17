@@ -15,7 +15,10 @@ pub struct DaemonStatus {
     pub is_running: bool,
     pub pid: Option<u32>,
     pub control_connected: bool,
+    /// The running daemon's build (its VERSION reply); this app's own build when the daemon is not answering.
     pub host_version: String,
+    /// This settings app's own build.
+    pub gui_version: String,
     pub is_dirty: bool,
     pub control_socket: String,
     pub devices: Vec<ConnectedDevice>,
@@ -217,7 +220,16 @@ pub async fn get_daemon_status() -> Result<DaemonStatus, String> {
     let is_running = pid.is_some_and(|p| unsafe { libc::kill(p as i32, 0) == 0 });
     let control_connected = send_control_cmd("PING").await.is_ok_and(|r| r == "PONG");
 
-    let host_version = env!("GIT_VERSION_STRING").to_string();
+    let gui_version = env!("GIT_VERSION_STRING").to_string();
+    let host_version = if control_connected {
+        send_control_cmd("VERSION")
+            .await
+            .ok()
+            .and_then(|r| r.strip_prefix("OK ").map(str::to_string))
+            .unwrap_or_else(|| gui_version.clone())
+    } else {
+        gui_version.clone()
+    };
     let cfg = config::load().await;
 
     let mut devices = adb::connected_devices(&cfg).await;
@@ -249,6 +261,7 @@ pub async fn get_daemon_status() -> Result<DaemonStatus, String> {
         control_connected,
         is_dirty: host_version.contains("-dirty"),
         host_version,
+        gui_version,
         control_socket: control_sock_path().to_string_lossy().into_owned(),
         devices,
     })

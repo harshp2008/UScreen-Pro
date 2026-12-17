@@ -1,7 +1,7 @@
 ---
 title: "44 Migration of `uscreen-pro-gui` to shadcn/ui + MD3 tokens: audit"
 sidebar:
-  order: 30
+  order: 32
   label: "44 Migration of `uscreen-pro-gui` to shadcn/ui + MD3 tokens:"
 ---
 

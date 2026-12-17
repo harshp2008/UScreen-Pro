@@ -9,7 +9,8 @@
 //! to write, and a desktop without a StatusNotifierWatcher simply gets no icon.
 //! That is not an error worth failing the daemon over.
 
-use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
+use crate::config::InputMode;
+use ksni::menu::{MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 use ksni::{Handle, Status, ToolTip, Tray, TrayMethods};
 use tokio::sync::watch;
 use tracing::{info, warn};
@@ -18,7 +19,7 @@ use tracing::{info, warn};
 /// an old `uscreen` icon left in the hicolor theme by a previous install would otherwise win over the
 /// pixmap and show the retired logo. The pen variant carries the mode at a glance without a tooltip.
 const PIXMAP_SCREEN: &[u8] = include_bytes!("../../../packaging/icons/uscreen-64.rgba");
-/// Raw RGBA pixels (64 x 64) of the pen icon shown while Stylus mode is the global default.
+/// Raw RGBA pixels (64 x 64) of the pen icon shown while slot 0 is in graphics tablet mode.
 const PIXMAP_TABLET: &[u8] = include_bytes!("../../../packaging/icons/uscreen-pen-64.rgba");
 /// Side length in pixels of the tray icon bitmaps.
 const PIXMAP_SIDE: i32 = 64;
@@ -40,35 +41,90 @@ fn pixmap(rgba: &[u8]) -> ksni::Icon {
 /// The Tauri settings app. The retired `uscreen-gui` must never be launched from here.
 const GUI_BIN: &str = "uscreen-pro-gui";
 
-/// State behind the status-notifier tray icon: the global stylus default, whether a tablet is connected, a newer release when one was found, and channels to the daemon.
+/// What the tray shows as chosen: slot 0's live input mode and pen style (`tablet`, `mouse`, `auto`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrayMode {
+    pub mode: InputMode,
+    pub style: String,
+}
+
+/// A choice made in the tray menu, sent to the daemon, which saves it (the connected tablet's own
+/// setting when it has one, the global default otherwise).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TrayRequest {
+    Mode(InputMode),
+    PenStyle(String),
+}
+
+/// The three modes in the order the menu lists them.
+const MODES: [(InputMode, &str); 3] = [
+    (InputMode::Display, "Screen"),
+    (InputMode::Touchpad, "Touchpad"),
+    (InputMode::Stylus, "Graphics tablet"),
+];
+
+/// The three pen styles of graphics tablet mode, with the settings window's names for them.
+const PEN_STYLES: [(&str, &str); 3] = [("tablet", "Pen"), ("mouse", "Mouse"), ("auto", "Dynamic")];
+
+/// Short name of a mode, as the menu shows it.
+fn mode_name(mode: InputMode) -> &'static str {
+    MODES
+        .iter()
+        .find(|(m, _)| *m == mode)
+        .map(|(_, n)| *n)
+        .unwrap_or("Screen")
+}
+
+/// Short name of a pen style, as the menu shows it.
+fn style_name(style: &str) -> &'static str {
+    PEN_STYLES
+        .iter()
+        .find(|(s, _)| *s == style)
+        .map(|(_, n)| *n)
+        .unwrap_or("Mouse")
+}
+
+/// State behind the status-notifier tray icon: slot 0's mode and pen style, whether a tablet is connected, a newer release when one was found, and channels to the daemon.
 struct UScreenTray {
-    pen_only: bool,
+    current: TrayMode,
     tablet_present: bool,
     /// Newer release, when the daily check found one.
     update: Option<String>,
-    /// Asks the daemon to make Stylus mode (true) or Display mode (false) the global default.
-    mode_request_tx: tokio::sync::mpsc::UnboundedSender<bool>,
+    /// Asks the daemon to save a mode or pen style chosen in the menu.
+    mode_request_tx: tokio::sync::mpsc::UnboundedSender<TrayRequest>,
     shutdown_tx: watch::Sender<bool>,
 }
 
 impl UScreenTray {
     /// The icon for the current mode (tablet or screen).
     fn current_pixmap(&self) -> ksni::Icon {
-        pixmap(if self.pen_only {
+        pixmap(if self.current.mode == InputMode::Stylus {
             PIXMAP_TABLET
         } else {
             PIXMAP_SCREEN
         })
     }
 
-    /// One line saying what the tray's tablet is doing.
+    /// One short line: is a tablet connected. The chosen mode is the ticked radio item below it,
+    /// so the line does not repeat it (exp 107 round 6: the old line ran to 45 characters).
     fn state_line(&self) -> String {
-        if !self.tablet_present {
-            "No tablet connected".to_string()
-        } else if self.pen_only {
-            "Graphics tablet — the pen drives this screen".to_string()
+        if self.tablet_present {
+            "Tablet connected".to_string()
         } else {
-            "Second screen".to_string()
+            "No tablet connected".to_string()
+        }
+    }
+
+    /// The mode in a few words, for the tooltip: "Screen", or "Graphics tablet, Pen: Dynamic".
+    fn mode_line(&self) -> String {
+        if self.current.mode == InputMode::Stylus {
+            format!(
+                "{}, Pen: {}",
+                mode_name(self.current.mode),
+                style_name(&self.current.style)
+            )
+        } else {
+            mode_name(self.current.mode).to_string()
         }
     }
 }
@@ -102,7 +158,7 @@ impl Tray for UScreenTray {
 
     /// Tooltip: the state line, plus the newer release when one was found.
     fn tool_tip(&self) -> ToolTip {
-        let mut description = self.state_line();
+        let mut description = format!("{}\n{}", self.state_line(), self.mode_line());
         if let Some(v) = &self.update {
             description.push_str(&format!("\nUpdate available: {}", v));
         }
@@ -131,7 +187,7 @@ impl Tray for UScreenTray {
         if let Some(v) = &self.update {
             items.push(
                 StandardItem {
-                    label: format!("Update available: {} — open release page", v),
+                    label: format!("Update {} available", v),
                     icon_name: "system-software-update".into(),
                     activate: Box::new(|_: &mut Self| open_release_page()),
                     ..Default::default()
@@ -139,29 +195,72 @@ impl Tray for UScreenTray {
                 .into(),
             );
         }
-        items.extend([
-            MenuItem::Separator,
-            CheckmarkItem {
-                label: "Graphics tablet".into(),
-                checked: self.pen_only,
-                // Settable with no tablet attached. The mode is a persistent
-                // choice, not an action on a live device: it decides what the
-                // tablet will be the moment it is plugged in, so greying it
-                // out would take away the one chance to set it in advance.
-                activate: Box::new(|t: &mut Self| {
-                    let want = !t.pen_only;
-                    // Only ask: the daemon writes the global default, the config
-                    // watcher applies it, and the update task below sets the
-                    // checkmark from slot 0's real mode, so the menu can only
-                    // ever show a mode the daemon actually entered.
-                    let _ = t.mode_request_tx.send(want);
+        // Exp 107 round 6 (17 Dec 2026): three modes as radio items, in place of one long
+        // "Graphics tablet mode (pen only, no second screen)" checkbox that could not show
+        // Touchpad at all. Choosable with no tablet attached: the mode is a saved choice that
+        // decides what the tablet does the moment it connects. The menu only asks; the daemon
+        // saves the choice, the config watcher applies it, and the update task in `run` sets the
+        // tick from slot 0's real mode, so the menu only ever shows a mode the daemon entered.
+        items.push(MenuItem::Separator);
+        items.push(
+            RadioGroup {
+                selected: MODES
+                    .iter()
+                    .position(|(m, _)| *m == self.current.mode)
+                    .unwrap_or(0),
+                select: Box::new(|t: &mut Self, i| {
+                    if let Some((mode, _)) = MODES.get(i) {
+                        let _ = t.mode_request_tx.send(TrayRequest::Mode(*mode));
+                    }
                 }),
+                options: MODES
+                    .iter()
+                    .map(|(_, name)| RadioItem {
+                        label: (*name).into(),
+                        ..Default::default()
+                    })
+                    .collect(),
+            }
+            .into(),
+        );
+        // The pen's three styles belong to graphics tablet mode only, so the submenu shows only
+        // there; its label carries the current style so it reads without opening it.
+        let dynamic_ok = crate::config::options::dynamic_pen_available();
+        items.push(
+            SubMenu {
+                label: format!("Pen: {}", style_name(&self.current.style)),
+                visible: self.current.mode == InputMode::Stylus,
+                submenu: vec![RadioGroup {
+                    selected: PEN_STYLES
+                        .iter()
+                        .position(|(s, _)| *s == self.current.style)
+                        .unwrap_or(1),
+                    select: Box::new(|t: &mut Self, i| {
+                        if let Some((style, _)) = PEN_STYLES.get(i) {
+                            let _ = t
+                                .mode_request_tx
+                                .send(TrayRequest::PenStyle((*style).to_string()));
+                        }
+                    }),
+                    options: PEN_STYLES
+                        .iter()
+                        .map(|(style, name)| RadioItem {
+                            label: (*name).into(),
+                            // Dynamic needs focus reporting, which only GNOME on Wayland has.
+                            enabled: *style != "auto" || dynamic_ok,
+                            ..Default::default()
+                        })
+                        .collect(),
+                }
+                .into()],
                 ..Default::default()
             }
             .into(),
+        );
+        items.extend([
             MenuItem::Separator,
             StandardItem {
-                label: "Show Window".into(),
+                label: "Show Settings".into(),
                 icon_name: "configure".into(),
                 activate: Box::new(|_: &mut Self| open_settings()),
                 ..Default::default()
@@ -270,8 +369,8 @@ fn open_settings() {
 /// Returns without an icon if no StatusNotifierWatcher answers — a desktop
 /// with no tray is a perfectly ordinary thing to run on.
 pub async fn run(
-    mode_tx: watch::Sender<bool>,
-    mode_request_tx: tokio::sync::mpsc::UnboundedSender<bool>,
+    mode_tx: watch::Sender<TrayMode>,
+    mode_request_tx: tokio::sync::mpsc::UnboundedSender<TrayRequest>,
     mut tablet_rx: watch::Receiver<bool>,
     shutdown_tx: watch::Sender<bool>,
     mut update_rx: watch::Receiver<crate::daemon::update::Available>,
@@ -287,7 +386,7 @@ pub async fn run(
     let mut warned = false;
     let handle: Handle<UScreenTray> = loop {
         let tray = UScreenTray {
-            pen_only: *mode_rx.borrow_and_update(),
+            current: mode_rx.borrow_and_update().clone(),
             tablet_present: *tablet_rx.borrow_and_update(),
             update: update_rx.borrow_and_update().clone(),
             mode_request_tx: mode_request_tx.clone(),
@@ -322,8 +421,8 @@ pub async fn run(
         tokio::select! {
             r = mode_rx.changed() => {
                 if r.is_err() { break; }
-                let pen_only = *mode_rx.borrow();
-                handle.update(move |t: &mut UScreenTray| t.pen_only = pen_only).await;
+                let current = mode_rx.borrow().clone();
+                handle.update(move |t: &mut UScreenTray| t.current = current).await;
             }
             r = tablet_rx.changed() => {
                 if r.is_err() { break; }
@@ -336,5 +435,23 @@ pub async fn run(
                 handle.update(move |t: &mut UScreenTray| t.update = v).await;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every mode and pen style has a short name, and the names stay short enough for one line.
+    #[test]
+    fn menu_names_are_short() {
+        for (m, n) in MODES {
+            assert_eq!(mode_name(m), n);
+            assert!(n.len() <= 16, "{n} is too long for the tray");
+        }
+        for (s, n) in PEN_STYLES {
+            assert_eq!(style_name(s), n);
+        }
+        assert_eq!(style_name("bogus"), "Mouse");
     }
 }

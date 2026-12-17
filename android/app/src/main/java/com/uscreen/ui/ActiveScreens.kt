@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
- * Screen displayed in Stylus mode; [penStyle] is the pen style's name (Dynamic, Mouse or Graphics tablet).
+ * Screen displayed in Stylus mode; [penStyle] is the pen style's name (Dynamic, Mouse or Pen).
  * Shows informational guidance and blanks out the OLED screen after a timeout to conserve battery.
  */
 @Composable

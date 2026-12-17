@@ -3,7 +3,7 @@ Version:        1.2.12
 Release:        1%{?dist}
 Summary:        Android tablet as a USB second display and graphics tablet
 License:        MIT
-URL:            https://github.com/majmichu1/UScreen
+URL:            https://github.com/harshp2008/UScreen-Pro
 Source0:        uscreen-%{version}-linux-x86_64.tar.gz
 BuildArch:      x86_64
 Requires:       ffmpeg android-tools gtk4

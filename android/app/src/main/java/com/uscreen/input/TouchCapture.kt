@@ -96,6 +96,10 @@ class TouchCapture {
     var onHostNotice: ((HostNotice?) -> Unit)? = null
     /** The host pushed its per-device settings ({"type":"config_update"}); [hostConfig] is already updated. */
     var onHostConfig: ((HostConfig) -> Unit)? = null
+    /** Draws the computer's pointer over the video (tablet-drawn cursor, experiment 107). */
+    @Volatile var cursorSink: com.uscreen.video.CursorSink? = null
+    /** Pointer pictures this connection already received, by the host's id; the host sends each once per connection. */
+    private val cursorBitmaps = HashMap<Long, android.graphics.Bitmap>()
     /** The latest settings the host pushed, or the saved copy until it does. */
     @Volatile var hostConfig = HostConfig()
     /** Idle dimming from the host: `dim` true fades down, false fades back up. Durations in ms. */
@@ -160,6 +164,8 @@ class TouchCapture {
          */
         override fun onOpen(webSocket: WebSocket, response: Response) {
             isConnected = true
+            // A new connection: the host sends every pointer picture again.
+            synchronized(cursorBitmaps) { cursorBitmaps.clear() }
             // Anything still in force is replayed by the host right after the greeting.
             onHostNotice?.invoke(null)
             Log.i(TAG, "Connected")
@@ -229,6 +235,11 @@ class TouchCapture {
                         onDimCommand?.invoke(false, o.optLong("duration", 500), o.optString("curve", "linear"))
                         return
                     }
+                    "cursor" -> {
+                        cursorSink?.onCursorMove(o.optInt("x"), o.optInt("y"), o.optInt("mw"), o.optInt("mh"), o.optLong("t", -1L))
+                        return
+                    }
+                    "cursor_shape" -> { handleCursorShape(o); return }
                 }
                 if (o.has("codec") || o.has("host_version") || o.has("pen_only")) onPairedGreeting?.invoke()
                 if (o.has("codec")) {
@@ -260,6 +271,7 @@ class TouchCapture {
         /** Socket closed: mark the link down, clear notices and schedule a reconnect. */
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             isConnected = false
+            cursorSink?.onCursorGone()
             onHostNotice?.invoke(null)
             scheduleReconnect()
         }
@@ -267,10 +279,40 @@ class TouchCapture {
         /** Connection failed: mark the link down, clear notices and schedule a reconnect. */
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             isConnected = false
+            cursorSink?.onCursorGone()
             onHostNotice?.invoke(null)
             Log.w(TAG, "Connection failed: ${t.message}")
             scheduleReconnect()
         }
+    }
+
+    /**
+     * A `cursor_shape` message: the pointer's picture changed, or it was hidden or shown. The
+     * pixels come only the first time this connection sees an id; after that the id is enough.
+     * A picture that cannot be decoded hides the pointer rather than drawing garbage.
+     */
+    private fun handleCursorShape(o: JSONObject) {
+        val sink = cursorSink ?: return
+        if (!o.optBoolean("visible")) {
+            sink.onCursorShape(null, 0, 0)
+            return
+        }
+        val id = o.optLong("id")
+        val w = o.optInt("w")
+        val h = o.optInt("h")
+        val bmp = synchronized(cursorBitmaps) {
+            val argb = o.optString("argb", "")
+            if (argb.isNotEmpty()) {
+                com.uscreen.video.CursorOverlayView.decodeArgb(argb, w, h)?.also {
+                    if (cursorBitmaps.size >= 64) cursorBitmaps.clear()
+                    cursorBitmaps[id] = it
+                }
+            } else {
+                cursorBitmaps[id]
+            }
+        }
+        if (bmp == null) Log.w(TAG, "No usable picture for pointer $id (${w}x$h); hiding it")
+        sink.onCursorShape(bmp, o.optInt("hot_x"), o.optInt("hot_y"))
     }
 
     // The surface only forwards touches to the host; there is no click to perform.

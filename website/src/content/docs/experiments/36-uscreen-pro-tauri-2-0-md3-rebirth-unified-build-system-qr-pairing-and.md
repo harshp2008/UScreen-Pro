@@ -1,7 +1,7 @@
 ---
 title: "36 UScreen Pro — Tauri 2.0 MD3 Rebirth, Unified Build System, QR Pairing, and Jetpack..."
 sidebar:
-  order: 23
+  order: 25
   label: "36 UScreen Pro — Tauri 2.0 MD3 Rebirth, Unified Build System"
 ---
 

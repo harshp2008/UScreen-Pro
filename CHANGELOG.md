@@ -5,9 +5,56 @@
 # Changelog
 
 Full notes for each version are on the
-[releases page](https://github.com/majmichu1/UScreen/releases).
+[releases page](https://github.com/harshp2008/UScreen-Pro/releases); versions up to
+1.2.12, before UScreen Pro split off, are on
+[upstream UScreen's](https://github.com/majmichu1/UScreen/releases).
 
 ## Unreleased
+
+Smoother second screen, cursor and tray (record 107, 17 December 2026; measured on a Samsung SM-X616B
+over Wi-Fi on an Intel Meteor Lake laptop):
+
+- The tablet draws the mouse cursor itself from the cursor position and shape the daemon already
+  receives, between moves too, so the laptop no longer needs the software cursor
+  (`MUTTER_DEBUG_DISABLE_HW_CURSORS=1`) that left cursor trails on its own screen.
+- With the h264_vaapi encoder the EVDI helper now encodes H.264 itself, straight from its capture
+  buffers: no raw frame goes through the FIFO and no GPU upload copy is made. On by default when the
+  helper was built with libavcodec; `USCREEN_HELPER_ENCODE=0` turns it off, and a helper built without
+  it (the portable release build) uses ffmpeg as before.
+- Each new frame is sent as soon as it is ready instead of on the next tick of the frame clock
+  (`USCREEN_WRITE_ON_FRESH=0` turns it off). Laptop-to-tablet lag went from about 75 ms to about
+  30 ms, the frame rate from about 37 to 85-90 fps.
+- The tablet's real refresh rates are read from Android on first connect (`max_refresh_hz` in its
+  profile) and the frame rate is capped to them; the settings app only offers rates the tablet has.
+- New command `uscreen tune` measures encoders and quality settings on the live stream and picks
+  the one with the lowest lag at a full frame rate.
+- `make update` builds and installs everything, restarts the service and waits until each tablet
+  runs the matching app version. The settings app's Health page shows the daemon, settings app and
+  tablet app versions.
+- The tray menu has the three modes (Screen, Touchpad, Graphics tablet) as radio items and, in
+  graphics tablet mode, a Pen submenu (Pen, Mouse, Dynamic), in place of one long "Graphics tablet
+  mode (pen only, no second screen)" checkbox that could not choose Touchpad. A choice from the tray
+  now acts on the connected tablet when it has its own saved mode.
+
+Upstream fixes from UScreen 1.2.15 to 1.2.20, re-done for this tree (see
+`experiments_and_findings/108_upstream_sync_1.2.20.md`):
+
+- The tablet app's relaunch wait now really grows (5 s, 10 s, 20 s, ... 10 min)
+  when the app keeps crashing right after it opens. Seeing it alive for a moment
+  used to reset the wait, so a crashing app was reopened every few seconds.
+- The `adb reverse` tunnels are put back by themselves when the adb server was
+  killed or restarted while the tablet stayed plugged in; the stream used to stay
+  stuck on "connecting" until a replug.
+- `uscreen doctor` suggests the HEVC encoder of the GPU in use (hevc_vaapi on
+  Intel/AMD, not always hevc_nvenc), only after a test frame encodes, and offers
+  10-bit only where a Main10 test frame encodes. `uscreen check-encoder --ten-bit`
+  checks the same. The stream log says when a 10-bit setting is ignored on
+  hevc_vaapi (which stays 8-bit on purpose).
+- The systemd unit no longer runs `uscreen stop` as `ExecStop`, which could stop
+  a daemon that had just been started again by a restart.
+- The update check, the tablet's "UScreen Pro is working" note, the GNOME
+  extension, the packages and the release script point at
+  github.com/harshp2008/UScreen-Pro instead of the upstream repository.
 
 Internal (no change in behaviour; see `docs/cleanup/CHANGES.md`):
 

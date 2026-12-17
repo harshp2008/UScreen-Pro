@@ -69,3 +69,36 @@ mod tests {
         assert_eq!(auto_percent_from("not json", None, None), None);
     }
 }
+
+// PLATFORM(wayland): Dynamic needs the GNOME Shell extension's focus reports, so only GNOME on Wayland offers it
+/// Whether the Dynamic pen style can work in this session: GNOME on Wayland. `session` is `XDG_SESSION_TYPE`, `desktop` is
+/// `XDG_CURRENT_DESKTOP` (a colon-separated list such as `ubuntu:GNOME`). Mirrors the daemon's own check.
+fn dynamic_pen_from(session: &str, desktop: &str) -> bool {
+    session.eq_ignore_ascii_case("wayland")
+        && desktop
+            .split(':')
+            .any(|d| d.trim().eq_ignore_ascii_case("GNOME"))
+}
+
+/// Tauri command: whether to offer the Dynamic pen style in this session.
+#[tauri::command]
+pub fn dynamic_pen_available() -> bool {
+    dynamic_pen_from(
+        &std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
+        &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+    )
+}
+
+#[cfg(test)]
+mod dynamic_pen_tests {
+    use super::dynamic_pen_from;
+
+    /// Only GNOME under Wayland offers Dynamic.
+    #[test]
+    fn offered_on_gnome_wayland_only() {
+        assert!(dynamic_pen_from("wayland", "ubuntu:GNOME"));
+        assert!(!dynamic_pen_from("x11", "ubuntu:GNOME"));
+        assert!(!dynamic_pen_from("wayland", "KDE"));
+        assert!(!dynamic_pen_from("", ""));
+    }
+}

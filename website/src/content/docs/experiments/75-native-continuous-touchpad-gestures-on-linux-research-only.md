@@ -1,7 +1,7 @@
 ---
 title: "75 Native, continuous touchpad gestures on Linux (research only)"
 sidebar:
-  order: 49
+  order: 51
   label: "75 Native, continuous touchpad gestures on Linux (research o"
 ---
 

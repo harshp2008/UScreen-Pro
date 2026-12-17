@@ -172,7 +172,15 @@ fun UScreenMain(
     ) {
         AndroidView(
             factory = { ctx ->
-                SurfaceView(ctx).apply {
+                // The video surface with the tablet-drawn cursor stacked on top of it (experiment
+                // 107). The overlay never takes touches or hover, so the frame hands every event
+                // on to the SurfaceView, where input capture listens.
+                val frame = android.widget.FrameLayout(ctx)
+                // Android 13 and later: the pointer is a compositor layer of its own that moves
+                // without the app redrawing (experiment 107: ~33 ms faster to the screen). Older
+                // versions draw it in a view over the video instead.
+                var cursorLayer: com.uscreen.video.CursorLayer? = null
+                val surface = SurfaceView(ctx).apply {
                     holder.setFormat(android.graphics.PixelFormat.OPAQUE)
                     holder.addCallback(
                         /**
@@ -182,6 +190,7 @@ fun UScreenMain(
                             /** The surface exists: attach the decoder. */
                             override fun surfaceCreated(holder: SurfaceHolder) {
                                 onSurfaceReady(this@apply)
+                                cursorLayer?.attach()
                             }
                             /** The surface size or format changed: attach the decoder again. */
                             override fun surfaceChanged(
@@ -189,14 +198,32 @@ fun UScreenMain(
                                 format: Int, width: Int, height: Int
                             ) {
                                 onSurfaceReady(this@apply)
+                                cursorLayer?.attach()
                             }
                             /** The surface is going away: detach the decoder. */
                             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                cursorLayer?.detach()
                                 onSurfaceDestroyed()
                             }
                         }
                     )
                 }
+                val match = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                frame.addView(surface, android.widget.FrameLayout.LayoutParams(match, match))
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    val layer = com.uscreen.video.CursorLayer(surface)
+                    cursorLayer = layer
+                    surface.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: android.view.View) = layer.attach()
+                        override fun onViewDetachedFromWindow(v: android.view.View) = layer.detach()
+                    })
+                    touchCapture?.cursorSink = layer
+                } else {
+                    val cursor = com.uscreen.video.CursorOverlayView(ctx)
+                    frame.addView(cursor, android.widget.FrameLayout.LayoutParams(match, match))
+                    touchCapture?.cursorSink = cursor
+                }
+                frame
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -211,7 +238,7 @@ fun UScreenMain(
                 blankAfterSeconds = if (blankInPenMode) 8 else 0,
                 penStyle = when (hostConfig.stylusStyle) {
                     HostConfig.STYLUS_MOUSE -> "Mouse"
-                    HostConfig.STYLUS_TABLET -> "Graphics tablet"
+                    HostConfig.STYLUS_TABLET -> "Pen"
                     else -> "Dynamic"
                 },
             )
@@ -380,7 +407,7 @@ fun UScreenMain(
                     .padding(16.dp)
             ) {
                 Column {
-                    Text("UScreen is working.", fontSize = 15.sp, color = OnSurface, fontWeight = FontWeight.Bold)
+                    Text("UScreen Pro is working.", fontSize = 15.sp, color = OnSurface, fontWeight = FontWeight.Bold)
                     Text(
                         "If it replaced a second monitor for you, a star on GitHub or a compatibility " +
                             "report helps other Linux users find it. This note appears only once.",
@@ -396,7 +423,7 @@ fun UScreenMain(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse("https://github.com/majmichu1/UScreen")
+                                            Uri.parse("https://github.com/harshp2008/UScreen-Pro")
                                         )
                                     )
                                     onDismissThanks()

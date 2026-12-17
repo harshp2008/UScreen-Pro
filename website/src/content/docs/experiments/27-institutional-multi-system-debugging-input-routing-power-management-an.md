@@ -1,7 +1,7 @@
 ---
 title: "27 Institutional Multi-System Debugging, Input Routing, Power Management, and Diagnostics..."
 sidebar:
-  order: 17
+  order: 19
   label: "27 Institutional Multi-System Debugging, Input Routing, Powe"
 ---
 

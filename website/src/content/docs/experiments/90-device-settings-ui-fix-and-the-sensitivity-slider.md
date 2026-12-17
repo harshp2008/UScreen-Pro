@@ -1,7 +1,7 @@
 ---
 title: "90 Device Settings UI fix and the Sensitivity slider"
 sidebar:
-  order: 53
+  order: 55
   label: "90 Device Settings UI fix and the Sensitivity slider"
 ---
 

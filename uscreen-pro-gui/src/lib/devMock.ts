@@ -142,6 +142,8 @@ export function installDevMock() {
           return false;
         case "display_auto_percent":
           return 175;
+        case "dynamic_pen_available":
+          return true;
         case "launch_daemon":
           running = true;
           return "Daemon started";

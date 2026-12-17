@@ -93,7 +93,7 @@ export const INPUT_MODE_HELP: Record<string, string> = {
 };
 
 /** Short pen-style names for mode labels ("Stylus · Dynamic"). */
-const PEN_STYLE_SHORT: Record<string, string> = { auto: "Dynamic", mouse: "Mouse", tablet: "Graphics tablet" };
+const PEN_STYLE_SHORT: Record<string, string> = { auto: "Dynamic", mouse: "Mouse", tablet: "Pen" };
 
 /** Name of an input mode; Stylus carries its pen style, as in "Stylus · Dynamic". */
 export function modeLabel(mode: string, stylusStyle?: string): string {
@@ -125,7 +125,7 @@ export const RIGHT_CLICK_METHODS: Option[] = [
 export const STYLUS_STYLES: Option[] = [
   { value: "auto", label: "Dynamic (experimental)" },
   { value: "mouse", label: "Mouse" },
-  { value: "tablet", label: "Graphics tablet" },
+  { value: "tablet", label: "Pen" },
 ];
 
 /** How long the pen is held still before the long-press menu appears. */

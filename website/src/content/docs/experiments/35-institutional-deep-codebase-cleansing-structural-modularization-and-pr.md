@@ -1,7 +1,7 @@
 ---
 title: "35 Institutional Deep Codebase Cleansing, Structural Modularization, and Pre-Tauri..."
 sidebar:
-  order: 22
+  order: 24
   label: "35 Institutional Deep Codebase Cleansing, Structural Modular"
 ---
 

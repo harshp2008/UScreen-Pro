@@ -1,15 +1,16 @@
 # Citation metadata (Citation File Format) shown by GitHub's 'Cite this repository'.
 cff-version: 1.2.0
 message: "If you refer to this software, please cite it as below."
-title: "UScreen for Linux"
+title: "UScreen Pro"
 abstract: "Open-source SuperDisplay alternative for Linux: an Android tablet as a USB second monitor and graphics tablet with S Pen pressure and tilt."
 authors:
+  - name: "harshp2008"
+  # UScreen Pro is a fork of UScreen by majmichu1 (https://github.com/majmichu1/UScreen).
   - name: "majmichu1"
-repository-code: "https://github.com/majmichu1/UScreen"
-url: "https://majmichu1.github.io/UScreen/"
+repository-code: "https://github.com/harshp2008/UScreen-Pro"
+url: "https://harshp2008.github.io/UScreen-Pro/"
 license: MIT
-version: "1.2.12"
-date-released: "2026-10-31"
+version: "1.3.0"
 keywords:
   - linux
   - android

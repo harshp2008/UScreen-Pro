@@ -1,7 +1,7 @@
 ---
 title: "34 Institutional Architecture for Secure ADB Pairing (Android 11+ mDNS), Dynamic Legacy..."
 sidebar:
-  order: 21
+  order: 23
   label: "34 Institutional Architecture for Secure ADB Pairing (Androi"
 ---
 

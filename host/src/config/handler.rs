@@ -275,6 +275,15 @@ pub async fn run_control_server(
                         .await;
                 } else if cmd == "PING" {
                     let _ = writer.write_all(b"PONG\n").await;
+                } else if cmd == "VERSION" {
+                    // The running daemon's build. The settings app used to show its own
+                    // compile-time version as "host", which differed whenever the two were
+                    // built apart (exp 107, 17 Dec 2026).
+                    let _ = writer
+                        .write_all(
+                            format!("OK {}\n", crate::net::installer::host_version()).as_bytes(),
+                        )
+                        .await;
                 } else {
                     let _ = writer.write_all(b"ERR unknown command\n").await;
                 }

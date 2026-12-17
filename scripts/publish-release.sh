@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(sed -n 's/^VERSION = //p' Makefile)"
-REPO="majmichu1/UScreen"
+REPO="harshp2008/UScreen-Pro"
 # The date that goes on the website and in CITATION.cff. Today unless the
 # release was dated in advance.
 RELEASE_DATE="${RELEASE_DATE:-$(date +%F)}"
@@ -61,14 +61,14 @@ git rev-parse "v$VERSION" >/dev/null 2>&1 || { echo "!! tag v$VERSION does not e
 
 # The release title is what shows up in feeds and search results, so it says
 # what the project is rather than just the tag.
-TITLE="UScreen $VERSION — USB second monitor for Linux with S Pen support"
+TITLE="UScreen Pro $VERSION — USB second monitor for Linux with S Pen support"
 
-RID=$(python3 - "$NOTES" "$VERSION" "$TITLE" <<'PY'
+RID=$(python3 - "$NOTES" "$VERSION" "$TITLE" "$REPO" <<'PY'
 import json, sys, urllib.request
 body = open(sys.argv[1]).read()
 v, title = sys.argv[2], sys.argv[3]
 req = urllib.request.Request(
-    "https://api.github.com/repos/majmichu1/UScreen/releases",
+    f"https://api.github.com/repos/{sys.argv[4]}/releases",
     data=json.dumps({"tag_name": f"v{v}", "name": title, "body": body}).encode(),
     headers={"Authorization": "Bearer " + __import__("os").environ["GH_TOKEN"],
              "Content-Type": "application/json"})

@@ -1,7 +1,7 @@
 ---
 title: "66 Settings reorganisation, exclusive input modes, curve editor, brightness fixes"
 sidebar:
-  order: 44
+  order: 46
   label: "66 Settings reorganisation, exclusive input modes, curve edi"
 ---
 

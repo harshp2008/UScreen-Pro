@@ -25,16 +25,37 @@ impl CaptureManager {
         };
         res?;
 
+        // Experiment 107 round 4: with USCREEN_HELPER_ENCODE=1 the helper encodes H.264 itself,
+        // straight from its NV12 buffers (no 6 MB FIFO write, no hwupload copy), and writes the
+        // packets into the FIFO as AVI chunks. Nothing is left to encode here, so the child only
+        // carries the FIFO to stdout, where read_loop's AVI demuxer reads it as before. The
+        // helper reads the same variable from the environment it inherits.
+        // Round 5: on by default when the helper can encode (see helper::helper_encodes).
+        if super::helper::helper_encodes(&self.config) && encoder == "h264_vaapi" {
+            let fifo = fifo_path_for(self.config.instance);
+            info!(
+                "Encoder runs in the helper (zero-copy): reading {} directly",
+                fifo
+            );
+            let mut cmd = Command::new("cat");
+            cmd.arg(&fifo)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .stdin(Stdio::null())
+                .kill_on_drop(true);
+            return cmd.spawn().context("Failed to start the FIFO reader");
+        }
+
         let (w, h) = self.active_mode();
         let fps = self.config.fps;
         let bitrate = self.config.bitrate;
-        let codec = Codec::from_encoder(encoder);
-        // 10-bit only makes sense on HEVC here: NVENC's H.264 encoder is
-        // 8-bit, so asking for it there would silently do nothing.
-        let ten_bit = self.config.ten_bit && codec == Codec::Hevc;
+        // 10-bit is real only on hevc_nvenc: NVENC's H.264 encoder and libx264
+        // are 8-bit, and hevc_vaapi stays on 8-bit Main (see below). Saying so
+        // here beats a setting that silently does nothing.
+        let ten_bit = crate::capture::encoders::uses_ten_bit(encoder, self.config.ten_bit);
         if self.config.ten_bit && !ten_bit {
             warn!(
-                "10-bit was asked for but {} is 8-bit only — ignoring",
+                "10-bit was asked for but {} encodes 8-bit here — ignoring",
                 encoder
             );
         }

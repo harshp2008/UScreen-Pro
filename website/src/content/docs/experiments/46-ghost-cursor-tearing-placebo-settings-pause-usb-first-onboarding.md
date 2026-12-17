@@ -1,7 +1,7 @@
 ---
 title: "46 Ghost cursor/tearing, placebo settings, Pause, USB-first onboarding"
 sidebar:
-  order: 31
+  order: 33
   label: "46 Ghost cursor/tearing, placebo settings, Pause, USB-first "
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "38 Final overhaul: audit, MD3 UI, USB-bootstrapped onboarding, forced deploy"
 sidebar:
-  order: 25
+  order: 27
   label: "38 Final overhaul: audit, MD3 UI, USB-bootstrapped onboardin"
 ---
 

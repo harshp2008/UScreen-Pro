@@ -21,10 +21,12 @@ use tracing::{info, warn};
 
 mod app;
 mod discovery;
+mod display;
 mod forwarding;
 mod wifi;
 pub use app::*;
 pub use discovery::*;
+pub use display::*;
 pub use forwarding::*;
 pub use wifi::*;
 

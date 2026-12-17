@@ -1,7 +1,7 @@
 ---
 title: "53a Dual wireless setup (Automatic USB + Tailscale) with empathetic errors"
 sidebar:
-  order: 38
+  order: 40
   label: "53a Dual wireless setup (Automatic USB + Tailscale) with emp"
 ---
 

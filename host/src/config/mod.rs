@@ -349,18 +349,14 @@ impl FileConfig {
         cfg
     }
 
-    /// Make Stylus (`true`) or Display (`false`) the global default input mode. Returns whether that
-    /// changed anything. A global Touchpad default is left alone when the request is for Display:
-    /// the tray's switch is a Stylus toggle, it must not undo a Touchpad default chosen separately.
-    pub fn set_global_stylus(&mut self, on: bool) -> bool {
-        let current = self.input_mode.unwrap_or_default();
-        let next = match (on, current) {
-            (true, InputMode::Stylus) => return false,
-            (true, _) => InputMode::Stylus,
-            (false, InputMode::Stylus) => InputMode::Display,
-            (false, _) => return false,
-        };
-        self.input_mode = Some(next);
+    /// Make `mode` the global default input mode. Returns whether that changed anything.
+    /// (Exp 107 round 6: the tray now offers all three modes as radio items, so the old
+    /// Stylus-only toggle, `set_global_stylus`, which had to protect a Touchpad default, is gone.)
+    pub fn set_global_mode(&mut self, mode: InputMode) -> bool {
+        if self.input_mode.unwrap_or_default() == mode {
+            return false;
+        }
+        self.input_mode = Some(mode);
         true
     }
 

@@ -112,6 +112,8 @@ static volatile int g_buffers_ready = 0;
 #define DEFAULT_IDLE_KEEPALIVE_MS 33
 /* Longest gap between FIFO writes of an unchanged screen, in ms (33, or 16 with --max-performance). */
 static int g_idle_keepalive_ms = DEFAULT_IDLE_KEEPALIVE_MS;
+/* USCREEN_WRITE_ON_FRESH=1: the writer wakes on a fresh frame instead of waiting for its tick (exp 107 round 5). */
+static int g_write_on_fresh = 0;
 
 /* Flush duplicate (RCA 56 s10). ffmpeg + VAAPI hold every frame until the NEXT
    one is written to the FIFO, so an isolated update only reaches the tablet

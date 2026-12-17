@@ -1,7 +1,7 @@
 ---
 title: "60 Codebase cleansing and upstream sync"
 sidebar:
-  order: 42
+  order: 44
   label: "60 Codebase cleansing and upstream sync"
 ---
 

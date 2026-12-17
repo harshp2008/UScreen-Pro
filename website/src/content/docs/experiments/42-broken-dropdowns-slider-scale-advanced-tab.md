@@ -1,7 +1,7 @@
 ---
 title: "42 Broken dropdowns, slider scale, Advanced tab"
 sidebar:
-  order: 28
+  order: 30
   label: "42 Broken dropdowns, slider scale, Advanced tab"
 ---
 

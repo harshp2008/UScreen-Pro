@@ -1,7 +1,7 @@
 ---
 title: "52 Transport order, Android safe area, tablet wireless setup"
 sidebar:
-  order: 37
+  order: 39
   label: "52 Transport order, Android safe area, tablet wireless setup"
 ---
 

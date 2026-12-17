@@ -28,6 +28,9 @@ pub struct TabletProfile {
     pub height_mm: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fps: Option<u32>,
+    /// Highest refresh rate the tablet's panel reports (Hz), written by the daemon; the frame rate is capped at it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_refresh_hz: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -152,19 +152,21 @@ fun SettingsSheet(
                             { onSetting("touch_input", it) },
                             enabled = mode != HostConfig.MODE_TOUCHPAD
                         )
-                        if (mode == HostConfig.MODE_STYLUS) {
+                        // The pen's style applies to the pen on the computer's own screen and on the extended one.
+                        if (mode == HostConfig.MODE_STYLUS || mode == HostConfig.MODE_DISPLAY) {
+                            // Dynamic only where the computer can do it (GNOME on Wayland).
                             ChipChoice(
                                 "Pen acts as",
-                                listOf(
-                                    HostConfig.STYLUS_AUTO to "Dynamic (experimental)",
-                                    HostConfig.STYLUS_MOUSE to "Mouse",
-                                    HostConfig.STYLUS_TABLET to "Graphics tablet",
-                                ),
+                                buildList {
+                                    if (hostConfig.dynamicPenAvailable) add(HostConfig.STYLUS_AUTO to "Dynamic (experimental)")
+                                    add(HostConfig.STYLUS_MOUSE to "Mouse")
+                                    add(HostConfig.STYLUS_TABLET to "Pen")
+                                },
                                 hostConfig.stylusStyle,
                             ) { onSetting("stylus_style", it) }
                             if (hostConfig.stylusStyle == HostConfig.STYLUS_AUTO) {
                                 Text(
-                                    "Experimental: tested only on GNOME (Ubuntu). On other desktops choose Mouse or Graphics tablet.",
+                                    "Experimental: tested only on GNOME (Ubuntu).",
                                     fontSize = 11.sp,
                                     color = Muted
                                 )
@@ -194,6 +196,7 @@ fun SettingsSheet(
                                     color = Muted
                                 )
                             }
+                            if (mode == HostConfig.MODE_STYLUS) {
                             SwitchRow(
                                 "Pen menu",
                                 "Hold the pen still for a small menu: cut, copy, paste, select all, undo. GNOME only.",
@@ -218,6 +221,7 @@ fun SettingsSheet(
                                 hostConfig.blankPenOnly,
                                 { onSetting("blank_pen_only", it) }
                             )
+                            }
                         }
                         SwitchRow(
                             "Immersive mode",

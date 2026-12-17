@@ -90,7 +90,7 @@ pub async fn ensure_vaapi_device(configured: &str) {
                 return;
             }
             for node in render_nodes() {
-                if probe_with("h264_vaapi", Some(&node)).await.is_ok() {
+                if probe_with("h264_vaapi", Some(&node), false).await.is_ok() {
                     if node != DEFAULT_VAAPI_DEVICE {
                         info!(
                             "VAAPI device: {} ({} cannot encode here)",
@@ -105,8 +105,19 @@ pub async fn ensure_vaapi_device(configured: &str) {
         .await;
 }
 
+/// Whether a stream with `encoder` really is 10-bit when 10-bit is `wanted`.
+///
+/// Only `hevc_nvenc` encodes Main10 here. NVENC's H.264 encoder and libx264 are 8-bit, and
+/// `hevc_vaapi` is kept on 8-bit Main on purpose: converting the capture FIFO's NV12 to P010
+/// on the CPU cost about 240 % CPU and starved the compositor (see `capture::spawn`). The
+/// capture spawn, the encoder probe and `uscreen doctor` all go by this one answer, so the
+/// doctor never recommends a 10-bit setting the stream would then ignore.
+pub fn uses_ten_bit(encoder: &str, wanted: bool) -> bool {
+    wanted && encoder == "hevc_nvenc"
+}
+
 /// Extra ffmpeg arguments an encoder needs before it will accept a frame.
-fn setup_args(encoder: &str, vaapi_device: &str) -> Vec<String> {
+fn setup_args(encoder: &str, vaapi_device: &str, ten_bit: bool) -> Vec<String> {
     match encoder {
         "h264_vaapi" | "hevc_vaapi" => vec![
             "-vaapi_device".into(),
@@ -114,6 +125,8 @@ fn setup_args(encoder: &str, vaapi_device: &str) -> Vec<String> {
             "-vf".into(),
             "format=nv12,hwupload".into(),
         ],
+        // The same conversion the capture spawn adds in front of a Main10 NVENC stream.
+        _ if uses_ten_bit(encoder, ten_bit) => vec!["-vf".into(), "format=p010le".into()],
         _ => vec![],
     }
 }
@@ -126,11 +139,31 @@ pub async fn probe(encoder: &str) -> Result<(), String> {
     if encoder.contains("vaapi") {
         ensure_vaapi_device(&crate::config::FileConfig::load().vaapi_device).await;
     }
-    probe_with(encoder, None).await
+    probe_with(encoder, None, false).await
 }
 
-/// `probe`, on a given VAAPI render node (`None` = the settled one).
-async fn probe_with(encoder: &str, vaapi_device_override: Option<&str>) -> Result<(), String> {
+/// Like [`probe`], but encodes the test frame the way a 10-bit (HEVC Main10) stream would.
+///
+/// A GPU or driver can do 8-bit HEVC and still refuse Main10 (older NVENC generations do), and
+/// ffmpeg then fails to start, so the doctor checks this before it suggests ticking 10-bit.
+/// Upstream UScreen 1.2.19 added the same check. An encoder that never makes 10-bit here (see
+/// [`uses_ten_bit`]) is reported as such rather than probed.
+pub async fn probe_ten_bit(encoder: &str) -> Result<(), String> {
+    if !uses_ten_bit(encoder, true) {
+        return Err(format!(
+            "{} encodes 8-bit only in UScreen Pro (10-bit is used with hevc_nvenc)",
+            encoder
+        ));
+    }
+    probe_with(encoder, None, true).await
+}
+
+/// `probe`, on a given VAAPI render node (`None` = the settled one), optionally in 10 bits.
+async fn probe_with(
+    encoder: &str,
+    vaapi_device_override: Option<&str>,
+    ten_bit: bool,
+) -> Result<(), String> {
     let device = vaapi_device_override
         .map(str::to_string)
         .unwrap_or_else(vaapi_device);
@@ -153,8 +186,12 @@ async fn probe_with(encoder: &str, vaapi_device_override: Option<&str>) -> Resul
     .iter()
     .map(|s| s.to_string())
     .collect();
-    args.extend(setup_args(encoder, &device));
-    args.extend(["-c:v", encoder, "-f", "null", "-"].map(String::from));
+    args.extend(setup_args(encoder, &device, ten_bit));
+    args.extend(["-c:v", encoder].map(String::from));
+    if uses_ten_bit(encoder, ten_bit) {
+        args.extend(["-profile:v", "main10"].map(String::from));
+    }
+    args.extend(["-f", "null", "-"].map(String::from));
     let run = tokio::process::Command::new("ffmpeg")
         .args(&args)
         .stdout(std::process::Stdio::null())
@@ -312,12 +349,32 @@ mod tests {
     /// The VAAPI setup arguments name the chosen render node, for both h264 and hevc.
     #[test]
     fn vaapi_setup_names_the_chosen_render_node() {
-        let a = setup_args("h264_vaapi", "/dev/dri/renderD129");
+        let a = setup_args("h264_vaapi", "/dev/dri/renderD129", false);
         assert_eq!(a[0], "-vaapi_device");
         assert_eq!(a[1], "/dev/dri/renderD129");
-        let a2 = setup_args("hevc_vaapi", "/dev/dri/renderD129");
+        let a2 = setup_args("hevc_vaapi", "/dev/dri/renderD129", false);
         assert_eq!(a2[0], "-vaapi_device");
         assert_eq!(a2[1], "/dev/dri/renderD129");
-        assert!(setup_args("h264_nvenc", "/dev/dri/renderD129").is_empty());
+        assert!(setup_args("h264_nvenc", "/dev/dri/renderD129", false).is_empty());
+    }
+
+    /// 10-bit is real only on hevc_nvenc; everywhere else the setup stays the 8-bit one.
+    #[test]
+    fn ten_bit_is_only_used_where_the_stream_would_use_it() {
+        assert!(uses_ten_bit("hevc_nvenc", true));
+        assert!(!uses_ten_bit("hevc_nvenc", false));
+        for enc in ["h264_nvenc", "h264_vaapi", "hevc_vaapi", "libx264"] {
+            assert!(!uses_ten_bit(enc, true), "{enc}");
+        }
+        assert_eq!(
+            setup_args("hevc_nvenc", "/dev/dri/renderD128", true),
+            ["-vf", "format=p010le"]
+        );
+        assert!(setup_args("hevc_nvenc", "/dev/dri/renderD128", false).is_empty());
+        // VAAPI keeps its direct NV12 upload even when 10-bit is asked for.
+        assert_eq!(
+            setup_args("hevc_vaapi", "/dev/dri/renderD128", true)[3],
+            "format=nv12,hwupload"
+        );
     }
 }

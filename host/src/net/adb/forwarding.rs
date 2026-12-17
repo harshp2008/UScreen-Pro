@@ -89,6 +89,65 @@ pub async fn setup_adb_forwarding(serial: &str, video_port: u16, input_port: u16
     Ok(())
 }
 
+/// Whether `adb reverse --list` output shows every tunnel this session needs ([`reverse_pairs`]).
+///
+/// A line reads `<transport> tcp:<device port> tcp:<host port>` (for example
+/// `UsbFfs tcp:8890 tcp:8890`); only the last two words are compared, so the transport name and
+/// any other tablet's tunnels do not matter.
+fn reverse_present(list: &str, video_port: u16, input_port: u16) -> bool {
+    reverse_pairs(video_port, input_port)
+        .into_iter()
+        .all(|(device_port, host_port)| {
+            let device = format!("tcp:{}", device_port);
+            let host = format!("tcp:{}", host_port);
+            list.lines().any(|line| {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                words.len() >= 3
+                    && words[words.len() - 2] == device
+                    && words[words.len() - 1] == host
+            })
+        })
+}
+
+/// Set the tunnels up again when they have disappeared from a tablet that is still attached.
+///
+/// A killed or restarted adb server (`adb kill-server`, an IDE or another tool restarting it)
+/// drops every `adb reverse` while the tablet stays plugged in, so nothing else in the monitor
+/// notices: the stream just stops and the app sits on "connecting". The app keeps retrying, so
+/// putting the tunnels back is enough for it to reconnect by itself. Does nothing when the
+/// tunnels are there or adb cannot answer. Ported from upstream UScreen 1.2.16 (#60).
+pub async fn restore_forwarding(serial: &str, video_port: u16, input_port: u16) {
+    let listed = tokio::time::timeout(
+        Duration::from_secs(2),
+        Command::new("adb")
+            .args(["-s", serial, "reverse", "--list"])
+            .output(),
+    )
+    .await;
+    let Ok(Ok(out)) = listed else {
+        return;
+    };
+    if !out.status.success()
+        || reverse_present(
+            &String::from_utf8_lossy(&out.stdout),
+            video_port,
+            input_port,
+        )
+    {
+        return;
+    }
+    match setup_adb_forwarding(serial, video_port, input_port).await {
+        Ok(()) => info!(
+            "[ADB-FORWARD] Port forwarding on {} was gone (adb server restarted?) — set up again",
+            serial
+        ),
+        Err(e) => warn!(
+            "[ADB-FORWARD] Port forwarding on {} is gone and could not be restored: {}",
+            serial, e
+        ),
+    }
+}
+
 /// Teardown reverse port forwarding tunnels for the given serial.
 pub async fn teardown_adb_forwarding(serial: &str, video_port: u16, input_port: u16) {
     info!(
@@ -130,5 +189,33 @@ mod tests {
             assert!(pairs.contains(&(8890, video)) && pairs.contains(&(8891, input)));
             assert_eq!(pairs.len(), 4);
         }
+    }
+
+    /// The tunnel check needs every pair, compares only the two port words, and tells one
+    /// tablet's tunnels from another's.
+    #[test]
+    fn reverse_list_is_checked_for_every_tunnel() {
+        let slot0 = "UsbFfs tcp:8890 tcp:8890\nUsbFfs tcp:8891 tcp:8891\n";
+        assert!(reverse_present(slot0, 8890, 8891));
+        // Wireless adb names the transport differently; that does not matter.
+        assert!(reverse_present(
+            "192.168.1.20:5555 tcp:8890 tcp:8890\n192.168.1.20:5555 tcp:8891 tcp:8891\n",
+            8890,
+            8891
+        ));
+        // Gone after an adb server restart, or only half there.
+        assert!(!reverse_present("", 8890, 8891));
+        assert!(!reverse_present("UsbFfs tcp:8890 tcp:8890\n", 8890, 8891));
+        // A second tablet needs its own ports and the app's defaults pointing at them.
+        let slot1 = "UsbFfs tcp:8892 tcp:8892\nUsbFfs tcp:8893 tcp:8893\n\
+                     UsbFfs tcp:8890 tcp:8892\nUsbFfs tcp:8891 tcp:8893\n";
+        assert!(reverse_present(slot1, 8892, 8893));
+        assert!(!reverse_present(slot1, 8890, 8891));
+        // The defaults alone are not enough for a second tablet.
+        assert!(!reverse_present(
+            "UsbFfs tcp:8890 tcp:8892\nUsbFfs tcp:8891 tcp:8893\n",
+            8892,
+            8893
+        ));
     }
 }

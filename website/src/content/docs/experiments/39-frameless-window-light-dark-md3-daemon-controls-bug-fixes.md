@@ -1,7 +1,7 @@
 ---
 title: "39 Frameless window, light/dark MD3, daemon controls, bug fixes"
 sidebar:
-  order: 26
+  order: 28
   label: "39 Frameless window, light/dark MD3, daemon controls, bug fi"
 ---
 

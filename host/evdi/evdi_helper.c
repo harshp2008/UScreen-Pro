@@ -27,6 +27,7 @@
 #include "helper_boundary.h"
 #include "helper_timing.h"
 #include "helper_convert.h"
+#include "helper_encode.h"
 #include "helper_writer.h"
 #include "helper_events.h"
 
@@ -87,7 +88,8 @@ static int wait_for_device(int timeout_ms) {
 /*
  * Entry point.
  * Options: --edid FILE (required), --capture-fifo PATH, --scale 1-4, --card N, --fps N (1-240), --max-performance, --timing-shm PATH.
- * Environment: USCREEN_CURSOR_EVENTS=1 leaves the cursor out of the stream, USCREEN_FLUSH_DUP=0 turns the flush duplicate off, USCREEN_BOUNDARY_NUDGE=0 disables boundary sync.
+ * Environment: USCREEN_HELPER_ENCODE=1 encodes H.264 here and writes AVI chunks to the FIFO (USCREEN_HELPER_QP, USCREEN_VAAPI_DEVICE),
+ * USCREEN_CURSOR_EVENTS=1 leaves the cursor out of the stream, USCREEN_FLUSH_DUP=0 turns the flush duplicate off, USCREEN_BOUNDARY_NUDGE=0 disables boundary sync.
  * Opens (or creates) the EVDI card, connects it with the EDID, then with a FIFO starts the conversion pool and the writer thread, starts boundary sync and runs the capture loop until a signal stops it. Prints EVDI_CONNECTED, MODE_CHANGED and POINTER_IN_TABLET lines to stdout for the daemon; returns 1 on any setup failure.
  */
 int main(int argc, char *argv[]) {
@@ -116,8 +118,8 @@ int main(int argc, char *argv[]) {
         g_fps = 60;
     } else if (strcmp(argv[i], "--max-performance") == 0) {
       g_idle_keepalive_ms = 16;
-      fprintf(stderr, "[evdi-helper] Max Performance Mode enabled: idle "
-                      "keepalive set to 16ms (~60 FPS)\n");
+      fprintf(stderr, "[evdi-helper] Max Performance Mode enabled: a frame on "
+                      "every tick of the set fps, also on a still screen\n");
     } else if (strcmp(argv[i], "--timing-shm") == 0 && i + 1 < argc) {
       g_timing_shm_path = argv[++i];
     }
@@ -230,8 +232,38 @@ int main(int argc, char *argv[]) {
   }
 
   {
+    const char *he = getenv("USCREEN_HELPER_ENCODE");
+    g_enc_enabled = (he && he[0] == '1');
+#ifdef USCREEN_NO_HELPER_ENCODE
+    if (g_enc_enabled)
+      fprintf(stderr, "[evdi-helper] USCREEN_HELPER_ENCODE=1 ignored: this helper was built without libavcodec\n");
+    g_enc_enabled = 0;
+#endif
+    const char *qp = getenv("USCREEN_HELPER_QP");
+    if (qp && atoi(qp) >= 1 && atoi(qp) <= 51)
+      g_enc_qp = atoi(qp);
+    fprintf(stderr, "[evdi-helper] encoder %s\n",
+            g_enc_enabled ? "in the helper (USCREEN_HELPER_ENCODE=1): AVI chunks into the FIFO"
+                          : "outside (raw NV12 into the FIFO)");
+  }
+
+  {
+    const char *wf = getenv("USCREEN_WRITE_ON_FRESH");
+    /* On by default when the helper encodes (tested there: about 30 ms end to end against 36 ms
+       with the plain tick); USCREEN_WRITE_ON_FRESH=0 turns it off, =1 forces it on. */
+    g_write_on_fresh = wf ? (wf[0] == '1') : g_enc_enabled;
+    fprintf(stderr, "[evdi-helper] writer %s\n",
+            g_write_on_fresh ? "wakes on each fresh frame (USCREEN_WRITE_ON_FRESH, default on with helper encoding), floor 85% of a period"
+                             : "paced by its fps tick");
+  }
+
+  {
     const char *fd_env = getenv("USCREEN_FLUSH_DUP");
     g_flush_enabled = !(fd_env && fd_env[0] == '0');
+    /* The in-helper encoder hands each packet back before the next frame goes in, so there is no
+       held frame for a duplicate to push out. */
+    if (g_enc_enabled)
+      g_flush_enabled = 0;
     fprintf(stderr, "[evdi-helper] flush duplicate %s\n",
             g_flush_enabled ? "on" : "off (USCREEN_FLUSH_DUP=0)");
   }
@@ -314,6 +346,8 @@ int main(int argc, char *argv[]) {
     pthread_join(writer, NULL);
   if (g_capture_fifo_fd >= 0)
     close(g_capture_fifo_fd);
+  if (g_enc_enabled)
+    enc_destroy(); /* surfaces point into the buffers freed below */
   free(g_framebuffer);
   free(g_fill);
   free(g_latest);

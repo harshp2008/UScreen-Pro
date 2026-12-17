@@ -1,7 +1,7 @@
 ---
 title: "97 Auto mode as one unified pen (Android only)"
 sidebar:
-  order: 56
+  order: 58
   label: "97 Auto mode as one unified pen (Android only)"
 ---
 
