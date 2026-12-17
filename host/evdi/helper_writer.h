@@ -57,7 +57,65 @@ static int try_open_fifo(void) {
     if (fcntl(fd, F_SETPIPE_SZ, size) >= 0)
       break;
   fprintf(stderr, "[evdi-helper] Capture FIFO opened\n");
+  if (g_enc_enabled) {
+    /* A new reader (a new `cat` in the daemon) starts a new AVI stream: it needs the header its
+       demuxer skips to, then SPS/PPS and an IDR before any other frame. */
+    const unsigned char *p = k_avi_head;
+    size_t left = sizeof(k_avi_head) - 1;
+    while (left > 0) {
+      ssize_t n = write(fd, p, left);
+      if (n <= 0) {
+        if (n < 0 && errno == EINTR)
+          continue;
+        close(fd);
+        return -1;
+      }
+      p += n;
+      left -= (size_t)n;
+    }
+    g_enc_force_idr = 1;
+  }
   return fd;
+}
+
+/* Write all of data to the FIFO, polling so a stalled reader (>250 ms per chunk) closes it instead
+   of hanging the writer. Returns 0, or -1 after closing the FIFO. */
+static int fifo_write_all(const unsigned char *ptr, size_t remaining) {
+  while (remaining > 0 && g_running) {
+    struct pollfd wfd = {.fd = g_capture_fifo_fd, .events = POLLOUT};
+    int pr = poll(&wfd, 1, 250);
+    if (pr <= 0 || (wfd.revents & (POLLERR | POLLHUP))) {
+      fprintf(stderr, "[evdi-helper] Encoder not reading — closing FIFO\n");
+      close(g_capture_fifo_fd);
+      g_capture_fifo_fd = -1;
+      return -1;
+    }
+    ssize_t written = write(g_capture_fifo_fd, ptr, remaining);
+    if (written <= 0) {
+      if (errno == EINTR)
+        continue;
+      fprintf(stderr, "[evdi-helper] FIFO write failed: %s\n", strerror(errno));
+      close(g_capture_fifo_fd);
+      g_capture_fifo_fd = -1;
+      return -1;
+    }
+    ptr += written;
+    remaining -= (size_t)written;
+  }
+  return remaining == 0 ? 0 : -1;
+}
+
+/* Encode mode: one packet as an AVI "00dc" chunk (id, little-endian size, payload, pad to even). */
+static int emit_avi_chunk(const uint8_t *data, int size) {
+  unsigned char head[8] = {'0', '0', 'd', 'c', (unsigned char)(size & 255), (unsigned char)((size >> 8) & 255),
+                           (unsigned char)((size >> 16) & 255), (unsigned char)((size >> 24) & 255)};
+  if (fifo_write_all(head, sizeof(head)) < 0 || fifo_write_all(data, (size_t)size) < 0)
+    return -1;
+  if (size & 1) {
+    unsigned char pad = 0;
+    return fifo_write_all(&pad, 1);
+  }
+  return 0;
 }
 
 /* Writer thread: paces frames strictly at 1/fps intervals using high-resolution
@@ -118,6 +176,12 @@ static void *writer_thread(void *arg) {
       /* Buffers were reallocated; previous g_write content is gone */
       frame_generation = g_mode_generation;
       have_frame = 0;
+      if (g_enc_enabled && g_enc_reset_pending) {
+        pthread_mutex_lock(&g_enc_mutex);
+        enc_destroy_locked();
+        g_enc_reset_pending = 0;
+        pthread_mutex_unlock(&g_enc_mutex);
+      }
     }
     int fresh = 0;
     if (g_latest_valid) {
@@ -136,6 +200,8 @@ static void *writer_thread(void *arg) {
       fresh = 1;
     }
     int size = g_packed_size;
+    unsigned char *enc_bufs[ENC_SURFACES] = {g_fill, g_latest, g_write};
+    int enc_w = g_out_w, enc_h = g_out_h;
     g_writer_busy = have_frame;
     pthread_mutex_unlock(&g_swap_mutex);
 
@@ -177,29 +243,17 @@ static void *writer_thread(void *arg) {
     /* Bounded write: if the encoder stops reading for >250ms per chunk
        it is stalled or dead — close the FIFO and resync on reopen. */
     long long t_write_start = now_us();
-    const unsigned char *ptr = g_write;
-    size_t remaining = (size_t)size;
-    while (remaining > 0 && g_running) {
-      struct pollfd wfd = {.fd = g_capture_fifo_fd, .events = POLLOUT};
-      int pr = poll(&wfd, 1, 250);
-      if (pr <= 0 || (wfd.revents & (POLLERR | POLLHUP))) {
-        fprintf(stderr, "[evdi-helper] Encoder not reading — closing FIFO\n");
+    size_t remaining;
+    if (g_enc_enabled) {
+      /* Encode here; the FIFO carries the packets (a few kB), not the 6 MB frame. */
+      remaining = enc_encode(g_write, enc_w, enc_h, enc_bufs, emit_avi_chunk) == 0 ? 0 : 1;
+      if (remaining && g_capture_fifo_fd >= 0) {
+        /* No encoder: close so the daemon sees the stream end instead of a silent one. */
         close(g_capture_fifo_fd);
         g_capture_fifo_fd = -1;
-        break;
       }
-      ssize_t written = write(g_capture_fifo_fd, ptr, remaining);
-      if (written <= 0) {
-        if (errno == EINTR)
-          continue;
-        fprintf(stderr, "[evdi-helper] FIFO write failed: %s\n",
-                strerror(errno));
-        close(g_capture_fifo_fd);
-        g_capture_fifo_fd = -1;
-        break;
-      }
-      ptr += written;
-      remaining -= (size_t)written;
+    } else {
+      remaining = fifo_write_all(g_write, (size_t)size) == 0 ? 0 : 1;
     }
     g_writer_busy = 0;
     long long t_fifo_done = now_us();

@@ -25,6 +25,23 @@ impl CaptureManager {
         };
         res?;
 
+        // Experiment 107 round 4: with USCREEN_HELPER_ENCODE=1 the helper encodes H.264 itself,
+        // straight from its NV12 buffers (no 6 MB FIFO write, no hwupload copy), and writes the
+        // packets into the FIFO as AVI chunks. Nothing is left to encode here, so the child only
+        // carries the FIFO to stdout, where read_loop's AVI demuxer reads it as before. The
+        // helper reads the same variable from the environment it inherits.
+        if std::env::var("USCREEN_HELPER_ENCODE").as_deref() == Ok("1") && encoder == "h264_vaapi" {
+            let fifo = fifo_path_for(self.config.instance);
+            info!("Encoder runs in the helper (USCREEN_HELPER_ENCODE=1): reading {} directly", fifo);
+            let mut cmd = Command::new("cat");
+            cmd.arg(&fifo)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .stdin(Stdio::null())
+                .kill_on_drop(true);
+            return cmd.spawn().context("Failed to start the FIFO reader");
+        }
+
         let (w, h) = self.active_mode();
         let fps = self.config.fps;
         let bitrate = self.config.bitrate;

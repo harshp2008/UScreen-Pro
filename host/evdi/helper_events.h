@@ -79,6 +79,13 @@ static void on_mode_changed(struct evdi_mode mode, void *user_data) {
     g_fill = NULL;
     g_latest = NULL;
     g_write = NULL;
+    /* The encoder's surfaces still point into the leaked buffers; the writer
+       tears them down when it gets going again. */
+    if (g_enc_enabled)
+      g_enc_reset_pending = 1;
+  } else if (g_enc_enabled) {
+    /* Surfaces wrap the buffers freed below: drop them first. */
+    enc_destroy();
   }
 
   /* The kernel must drop its reference to the old framebuffer BEFORE we
@@ -120,12 +127,21 @@ static void on_mode_changed(struct evdi_mode mode, void *user_data) {
 
   /* Packed buffers hold NV12 (Y plane + half-size interleaved CbCr). */
   g_packed_size = g_out_w * g_out_h * 3 / 2;
+  /* Page aligned, and whole pages long: the in-helper encoder wraps these
+     buffers as VA surfaces, which needs both. Harmless otherwise. */
+  size_t nv12_alloc = ((size_t)g_packed_size + 4095) & ~(size_t)4095;
   free(g_fill);
-  g_fill = malloc(g_packed_size);
+  g_fill = NULL;
+  if (posix_memalign((void **)&g_fill, 4096, nv12_alloc))
+    g_fill = NULL;
   free(g_latest);
-  g_latest = malloc(g_packed_size);
+  g_latest = NULL;
+  if (posix_memalign((void **)&g_latest, 4096, nv12_alloc))
+    g_latest = NULL;
   free(g_write);
-  g_write = malloc(g_packed_size);
+  g_write = NULL;
+  if (posix_memalign((void **)&g_write, 4096, nv12_alloc))
+    g_write = NULL;
 
   /* Fresh buffers hold nothing, so every row is stale in all of them. */
   g_chroma_rows = g_out_h / 2;
@@ -478,6 +494,16 @@ static void run_event_loop(evdi_handle handle) {
       g_conv_n = 0;
       g_write_sum_us = 0;
       g_write_n = 0;
+      if (g_enc_enabled && g_enc_n > 0) {
+        fprintf(stderr,
+                "[evdi-helper] encode: %lld frames, avg %.1fms, %.1f kB/frame, %lld copied, %s\n",
+                g_enc_n, g_enc_sum_us / 1000.0 / g_enc_n, g_enc_bytes / 1024.0 / g_enc_n,
+                g_enc_copied_n, g_enc_zero_copy ? "zero-copy" : "copy");
+        g_enc_n = 0;
+        g_enc_sum_us = 0;
+        g_enc_bytes = 0;
+        g_enc_copied_n = 0;
+      }
 
       /* Capture-side latency: grab → convert → into the encoder's FIFO. */
       pthread_mutex_lock(&g_swap_mutex);
