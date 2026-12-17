@@ -451,3 +451,178 @@ Ruled out: `h264_qsv` won't open (no runtime installed); `/dev/udmabuf` is root:
 - zc1 on the power-saver or balanced profile.
 - That the forced keyframe on a FIFO reopen is an IDR (the first open decoded fine).
 - Long runs, sleep and resume, and a display mode change with the helper encoding.
+
+## Round 5: 90 fps, frames sent as soon as ready, auto-tune, one update command (17 Dec 2026, 15:00–16:50 IST)
+
+Asked by Harsh at 16:00 IST: zc1 feels "like a native display" with no artifacts; he wanted the
+tray fixed, 90 fps (it idled around 50 at a 90 setting), an auto-tune button or command, more
+lag cuts that don't risk stability, and the settings app, daemon and tablet app always on one
+version. Everything below is on branch `exp/zero-copy-encode`, commit `d1dda42` (off `684801a`),
+not pushed. Test daemons ran as separate user units from `~/.local/share/uscreen-research/107/`;
+his `~/.local/bin` binaries and installed APK were not touched.
+
+### 1. Tray menu
+
+- "Graphics tablet mode (pen only, no second screen)" did nothing because it changed the global
+  input mode while the connected tablet had its own saved mode, which wins. It now changes the
+  connected tablet's own mode (or the global one when the tablet has none).
+- Verified by sending the menu's click event over D-Bus (dbusmenu `Event` on item 3) on unit
+  `uscreen-zc2`: first click logged "Tray: tablet R52X708AEHK switched to Stylus (its own saved
+  mode)" and the item showed as ticked; second click switched back to Display and the stream
+  recovered.
+- "Show Window" is now "Show Settings".
+
+### 2. 90 fps
+
+- New `host/src/net/adb/display.rs` reads `adb shell dumpsys display` and takes the highest rate in
+  the `supportedModes` lines. The SM-X616B reports 90, 60 and 30 Hz (active mode vsync 90), so the
+  value is right, not a low default. It is saved once as `max_refresh_hz = 90` in the tablet's
+  profile, the frame rate is capped to it ("Frame rate capped at …" when it would be higher), and
+  the settings app only offers rates up to it, with a line "This tablet's display goes up to N Hz".
+- Idle was capped near 50 fps by the keepalive (a duplicate frame every 16 ms in Max Performance
+  mode, which the writer treated as the only clock). A keepalive of 16 ms or less is now off, so an
+  idle screen follows the real frame clock.
+- Result (unit `uscreen-zc2`, 16:16 IST, 90 fps, Max Performance): idle about 445–451 frames per
+  5 s on the tablet, about 90 fps (was about 49); moving test picture 88.3 grabs/s, true end to
+  end 36.0 ms (p95 about 42), encode to display p50 23.5 ms, tablet decode and render p50 17.2 ms.
+
+### 3. Lag cut: send each new frame as soon as it is ready
+
+- The writer used to wait for the next tick of its frame clock before it sent a new frame, so a
+  frame that was ready just after a tick waited up to a whole period (11 ms at 90 fps). Now, when
+  the helper encodes, it wakes as soon as a new frame is ready and sends it, with a floor of 85 %
+  of a period since the last write so frames never bunch up (the reason for strict pacing in
+  experiment 16). After a new frame it holds the keepalive tick back by 1.5 periods, so a duplicate
+  never slips in just before the next new frame.
+- A/B on the same moving test picture, 10 s samples:
+
+| Build | grabs/s | FIFO stage p50 | Host total p50 | True end to end p50 (p95) |
+|---|---|---|---|---|
+| zc2, frame clock | 88.3 | 12.1 ms | 15.4 ms | 36.0 ms (about 42) |
+| zc2f, send on fresh, first try | 88.4 / 84.9 | 9.4 / 10.2 ms | 13.0 / 13.9 ms | 33.1 / 34.3 ms (40.0 / 46.8) |
+| zc2f2, plus keepalive hold | 87.2 / 89.2 | 6.0 / 5.7 ms | 9.4 / 9.2 ms | 30.2 / 30.0 ms (38.5 / 37.9) |
+
+- Stability: three more 10 s motion runs over about 4 minutes gave 87.2, 87.1 and 84.8 grabs/s and
+  29.9, 30.2 and 30.7 ms (p95 38.0, 36.3, 50.9; the 50.9 is one stall in that window). Idle stayed at
+  about 90 fps. No warnings in the log except the existing "Codec config not available after 5s"
+  at each start. Load average 2.6.
+- It is on by default when the helper encodes; `USCREEN_WRITE_ON_FRESH=0` turns it off.
+
+### 4. Zero-copy encoding on by default
+
+- Before, the copy-free encoder from round 4 ran only with `USCREEN_HELPER_ENCODE=1` in the
+  environment, so an update would have lost it. It is now on by default for h264_vaapi when the
+  helper binary was built with libavcodec. The helper carries a marker string
+  (`USCREEN_CAPS=helper-encode-v1`) that the daemon looks for in the binary, so it never has to run
+  the helper to ask. The helper launch and the encoder start ask the same function, so they can't
+  disagree about what goes through the FIFO. `USCREEN_HELPER_ENCODE=0` turns it off.
+- The 10-bit setting doesn't block it: h264_vaapi never streams 10-bit here (Harsh's profile has
+  10-bit on, which only applies to NVENC HEVC).
+- `make build-helper` builds the encoder in when `pkg-config` finds libavcodec, libavutil and libva,
+  and leaves it out otherwise (`-DUSCREEN_NO_HELPER_ENCODE`). The portable release build always
+  leaves it out, so the release keeps no ffmpeg library dependency.
+- Verified: build `build-zc3` with no environment variables logged "Encoder runs in the helper
+  (zero-copy)" and "writer wakes on each fresh frame", 87.8 grabs/s, 30.3 ms (p95 37.2). The same
+  daemon with a helper built without the encoder fell back to ffmpeg and streamed normally (about
+  450 frames per 5 s idle).
+
+### 5. Auto-tune (`uscreen tune`)
+
+- New command. It saves the tablet's profile to `~/.local/share/uscreen/tune-backup-SERIAL.toml`,
+  plays a full-screen moving test picture on the tablet with mpv, and for each setting writes the
+  profile, restarts the stream (`RESTART_WAIT`), waits until frames arrive again, and reads the
+  daemon's frame rate and true end-to-end lag (`LATENCY`). Order: encoders (VAAPI H.264, HEVC,
+  HEVC 10-bit where supported, NVENC when present, x264 only with `--software`), then quality
+  18/21/24/27, then the bitrate ceiling (skipped for h264_vaapi, which runs at constant quality).
+  The original profile goes back at the end, on Ctrl+C and on errors; `--apply` keeps the winner.
+- Run 1 (16:34) was wrong: it measured during the restart gap (a stream restart takes about 8 s
+  here before frames come back), so H.264 read 25.6 fps and 126 ms, and HEVC 10-bit read 0 fps
+  because this computer's VAAPI HEVC is 8-bit only. Fixed: wait for frames, 2 s warm-up, probe
+  10-bit first, one throwaway warm-up run, relative floor when nothing reaches 90 % of the target,
+  and tune prints only warnings from the daemon modules.
+- Run 3 (16:42, 6 s per setting):
+
+| Setting | fps | Lag p50 (p95) |
+|---|---|---|
+| h264_vaapi quality 24 | 84.5 | 33.7 ms (43.8) |
+| hevc_vaapi quality 24 | 90.0 | 65.0 ms (74.1) |
+| hevc_vaapi 10-bit | skipped, 8-bit only here | |
+| h264_vaapi quality 18 | 85.3 | 28.3 ms (35.7) |
+| h264_vaapi quality 21 | 85.0 | 28.4 ms (34.7) |
+| h264_vaapi quality 27 | 85.0 | 29.7 ms (36.1) |
+
+  Winner: h264_vaapi quality 18 (sharpest within 2 ms of the lowest lag). HEVC holds 90 fps but
+  roughly doubles the lag, because it runs through ffmpeg instead of the copy-free path. Not
+  applied: Harsh's profile stayed at quality 24; `uscreen tune --apply` would switch it. After
+  each run `config.toml` was compared with the backup taken at 16:34 and matched exactly.
+- No button in the settings app yet; that is the next step if he wants one.
+
+### 6. One version everywhere
+
+- "-dirty" in a version only means the build had uncommitted changes. The settings app showed a
+  different version because it was built at another time from another tree than the daemon.
+- The daemon answers a new `VERSION` control command, and the settings app's Health page now
+  shows its own version next to the daemon's and the tablet app's.
+- `make update` runs `build-all.sh`, which builds and installs the daemon, helper and settings app
+  together (at low CPU and disk priority, so a running stream keeps up), restarts
+  `uscreen.service`, and then waits up to 90 s for each connected tablet to report the host's
+  version. The daemon already installs the bundled APK on any tablet whose app version differs,
+  so the host updates the tablet, which is the flow Harsh asked for. Not run on his install yet,
+  because it overwrites `~/.local/bin`.
+
+### 7. Lag research on the tablet side
+
+- The tablet app already sets every low-latency decoder option there is (`KEY_LOW_LATENCY`,
+  latency 0, realtime priority, operating rate, Samsung, Qualcomm and MediaTek vendor keys) and
+  renders on its own top-priority thread straight to the surface. The panel already runs at 90 Hz
+  while streaming, so asking for 90 Hz again would add nothing.
+- The remaining about 17 ms on the tablet is decode plus waiting for the 90 Hz screen refresh, close
+  to the floor. The host side is now about 9 ms. Most of what is left is the Wi-Fi link (about
+  6 ms) and the tablet.
+
+### Tests and builds
+
+- `cargo test -p uscreen`: 240 passed, 0 failed, 2 ignored (new: 3 display parsing, 4 tune, 2
+  helper-encode decision). Release build with no warnings. Helper builds with `-Wall` both with
+  and without the encoder. Settings app: TypeScript check and `cargo check` pass; not built or
+  installed.
+
+### Bugs and lessons
+
+- The writer's log line printed "85%%" literally (a `%%` inside a string passed through `%s`);
+  fixed.
+- First version of the default switch refused helper encoding whenever 10-bit was on, which is
+  Harsh's setting; it now asks whether 10-bit would really be used.
+- A tune run must wait for the stream to come back after each restart; measuring on a timer read
+  the restart gap as a slow encoder.
+
+### Rollback
+
+- Test units: `uscreen-zc3` (current, `build-zc3`), `uscreen-zc2f` (send-on-fresh by variable,
+  `build-zc2/evdi_helper_fresh`), `uscreen-zc2` (frame clock, `build-zc2/evdi_helper`), plus
+  `build-zc1` and `build-tc8`. Code: `git revert d1dda42` on `exp/zero-copy-encode`. Config
+  backups: `~/.local/share/uscreen-backups/config-before-zc2-1616.toml`,
+  `config-before-tune-1634.toml`.
+
+## Today's full chain (17 Dec 2026)
+
+1. **Shell freezes (00:30–01:40 IST).** gnome-shell had grown to 2.1 GB in 4.5 days. Cause found in
+   spawn-at: its per-window record was never deleted when a window closed. Fix on spawn-at branch
+   `fix/window-state-leak` (delete the record on close), documented on the spawn-at site, installed
+   with a backup, not pushed. A Top Bar Organizer tray loop was also found; its fix waits for Harsh.
+2. **Cursor trails.** They come from `MUTTER_DEBUG_DISABLE_HW_CURSORS=1`, which UScreen needed so the
+   cursor appeared in its capture. Baseline (round 1): about 75 ms laptop to tablet, about 37 fps,
+   cursor about 10 updates a second.
+3. **Tablet-drawn cursor (rounds 2–3, tc7 and tc8).** The tablet now draws the cursor itself from
+   the cursor events UScreen already receives, so the software-cursor flag could go (Harsh removed it
+   and rebooted). Round 3 found cursor moves arriving in pairs over adb and drew between moves, so
+   the cursor stopped hopping. No trails since.
+4. **Copy-free encode (round 4, zc1).** The helper encodes H.264 itself from its own buffers, so no
+   6 MB raw frame goes through the FIFO and no GPU upload copy is made. 60 fps and 35–50 ms; Harsh:
+   "really smooth… feels like a native display", no artifacts.
+5. **Round 5 (this round).** Tray fixed, frame rate capped to the tablet's real 90 Hz and idle at 90,
+   send-on-fresh pacing (about 30 ms end to end), zero-copy on by default, `uscreen tune`, and
+   `make update` keeping the daemon, settings app and tablet app on one version.
+
+Overall today: laptop-to-tablet lag about 75 ms to about 30 ms, frame rate about 37 to 85–90 fps, no
+cursor trails. All of it is on branches; the only push was the backup branch Harsh asked for (wip/dynamic-pen-gnome-only-2026-11-24).
