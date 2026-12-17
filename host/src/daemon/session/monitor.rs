@@ -179,7 +179,10 @@ pub async fn adb_monitor(
                         if old_alive && current_file_cfg.seamless_handover {
                             crate::net::handover::move_clients(
                                 &[video_port, input_port],
-                                &format!("slot 1 moved {} -> {}", slot_0_active_serial, best_dev.serial),
+                                &format!(
+                                    "slot 1 moved {} -> {}",
+                                    slot_0_active_serial, best_dev.serial
+                                ),
                             );
                         }
                     }
@@ -246,7 +249,10 @@ pub async fn adb_monitor(
                         if old_alive && current_file_cfg.seamless_handover {
                             crate::net::handover::move_clients(
                                 &[sess.video_port, sess.input_port],
-                                &format!("extra slot moved {} -> {}", sess.active_serial, best_dev.serial),
+                                &format!(
+                                    "extra slot moved {} -> {}",
+                                    sess.active_serial, best_dev.serial
+                                ),
                             );
                         }
                     }
@@ -648,6 +654,22 @@ pub async fn adb_monitor(
                             targets.push(w.clone());
                         }
                     }
+                }
+                // Record 109: a saved wireless-debugging address goes stale when the tablet's
+                // Wi-Fi reconnects (new random port). Ask mDNS for the current one.
+                let stale: Vec<(String, String)> = file_cfg
+                    .tablets
+                    .iter()
+                    .filter_map(|(serial, p)| {
+                        let w = p.wifi_address.clone()?;
+                        let attached = all_devices
+                            .iter()
+                            .any(|d| (d.serial == w || d.hw_id == *serial) && d.state == "device");
+                        (!attached).then(|| (serial.clone(), w))
+                    })
+                    .collect();
+                if !stale.is_empty() {
+                    tokio::spawn(crate::net::pairing::rediscover_wireless_debugging(stale));
                 }
                 for target in targets {
                     let already_connected = all_devices.iter().any(|d| d.serial == target);

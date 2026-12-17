@@ -20,48 +20,8 @@ pub async fn query_device_api_level(serial: &str) -> Option<u32> {
     s.trim().parse::<u32>().ok()
 }
 
-/// Discovers the dynamic TLS connect endpoint (_adb-tls-connect._tcp) for a given IP
-/// by polling `adb mdns services`.
-pub async fn discover_mdns_tls_connect_endpoint(
-    target_ip: &str,
-    timeout_secs: u64,
-) -> Option<String> {
-    let start = std::time::Instant::now();
-    let duration = std::time::Duration::from_secs(timeout_secs.max(1));
-
-    while start.elapsed() < duration {
-        if let Ok(out) = tokio::process::Command::new("adb")
-            .args(["mdns", "services"])
-            .output()
-            .await
-        {
-            let text = String::from_utf8_lossy(&out.stdout);
-            for line in text.lines() {
-                // Lines are formatted as: <name>\t<service_type>\t<address:port>
-                // e.g.: adb-TABLET_SERIAL-123456\t_adb-tls-connect._tcp.\t192.168.1.101:41235
-                if line.contains("_adb-tls-connect._tcp") {
-                    let parts: Vec<&str> = line.split_whitespace().collect();
-                    for part in parts {
-                        if let Some((ip, port_str)) = part.rsplit_once(':') {
-                            if ip == target_ip {
-                                if let Ok(port) = port_str.parse::<u16>() {
-                                    info!(
-                                        "mDNS discovered TLS connect endpoint for {}: {}:{}",
-                                        target_ip, ip, port
-                                    );
-                                    return Some(format!("{}:{}", ip, port));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    }
-
-    None
-}
+// Record 109: `adb mdns services` finds nothing with Debian's adb 34, so the TLS port is found
+// with our own mDNS query (net::mdns) and the tablet's socket table instead.
 
 // PLATFORM(android): Android before 11 has no wireless pairing; the fallback is an adb tcpip port allocated per device
 /// Allocates the next available collision-free legacy TCP port for Android <11.
@@ -124,75 +84,174 @@ pub async fn get_device_wlan_ip(serial: &str) -> Option<String> {
     None
 }
 
-/// Make a plain (non-TLS) adb-over-Wi-Fi link for `serial` at `ip`, so the tablet keeps a
-/// standby route when the cable comes out (record 109).
+/// adbd's listening TCP ports, read over USB from the kernel's socket table (record 109).
 ///
-/// Android 11+ wireless debugging needs either mDNS (broken on some laptops) or a TLS port that
-/// only exists while the tablet's Wireless debugging screen has started it. `adb tcpip` works
-/// on every version and lasts until the tablet reboots. It restarts adbd, which drops the USB
-/// link for about a second, so it runs only when nothing listens yet, at most once per
-/// [`crate::net::handover`] rearm gap per device. adb still needs this laptop's key to be
-/// authorised on the tablet; the link is not encrypted (same as `uscreen wifi`).
-async fn ensure_standby_wifi(
+/// Android 16 refuses `getprop service.adb.tls.port` to the shell, but `/proc/net/tcp6` still
+/// lists listening sockets with their owner. adbd runs as the shell user (uid 2000), so its
+/// wireless-debugging port is a listener of uid 2000 on every address. The plain `adb tcpip`
+/// port, if one was ever turned on, is left out so it is never chosen.
+pub async fn usb_adbd_listen_ports(serial: &str) -> Vec<u16> {
+    let Ok(out) = tokio::process::Command::new("adb")
+        .args([
+            "-s",
+            serial,
+            "shell",
+            "cat /proc/net/tcp6 /proc/net/tcp; getprop service.adb.tcp.port",
+        ])
+        .output()
+        .await
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let legacy: Option<u16> = text.lines().last().and_then(|l| l.trim().parse().ok());
+    parse_adbd_listeners(&text)
+        .into_iter()
+        .filter(|p| Some(*p) != legacy && *p != 5555)
+        .collect()
+}
+
+/// Listening ports of uid 2000 on the wildcard address, from `/proc/net/tcp{,6}` text.
+fn parse_adbd_listeners(text: &str) -> Vec<u16> {
+    let mut ports = Vec::new();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() < 8 || f[3] != "0A" || f[7] != "2000" {
+            continue;
+        }
+        let Some((addr, port)) = f[1].rsplit_once(':') else {
+            continue;
+        };
+        if !addr.chars().all(|c| c == '0') {
+            continue;
+        }
+        if let Ok(p) = u16::from_str_radix(port, 16) {
+            if !ports.contains(&p) {
+                ports.push(p);
+            }
+        }
+    }
+    ports
+}
+
+/// `adb connect` and report whether adb says it is connected.
+async fn adb_connect_ok(endpoint: &str) -> bool {
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::process::Command::new("adb")
+            .args(["connect", endpoint])
+            .output(),
+    )
+    .await;
+    match out {
+        Ok(Ok(o)) => {
+            let said = String::from_utf8_lossy(&o.stdout);
+            said.contains("connected to") && !said.contains("failed")
+        }
+        _ => false,
+    }
+}
+
+/// Find the tablet's wireless-debugging (TLS) port and connect to it (record 109).
+///
+/// This is Android's own secure wireless debugging: the link is encrypted and only a computer
+/// whose adb key the tablet already trusts (allowed once over USB, or paired with a code) gets
+/// in. No `adb tcpip` port is opened. Candidates come from mDNS first and, while the cable is in,
+/// from the tablet's socket table; each is tried until adb says it is connected. The endpoint is
+/// saved as the device's Wi-Fi address and secure port, so the watchdog can reconnect to it.
+pub async fn connect_wireless_debugging(
     serial: &str,
     ip: &str,
     cfg: &mut crate::config::FileConfig,
 ) -> Result<Option<String>> {
-    use crate::net::handover::{may_rearm, port_open, STANDBY_PORT};
-    let port = STANDBY_PORT;
-    let endpoint = format!("{}:{}", ip, port);
-    if !port_open(ip, port).await {
-        let prop = tokio::process::Command::new("adb")
-            .args(["-s", serial, "shell", "getprop", "service.adb.tcp.port"])
-            .output()
-            .await
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
-        if prop == port.to_string() {
-            warn!(
-                "[HANDOVER] {} says adb listens on port {}, but {} cannot be reached from this laptop \
-                 (another network, or the router keeps devices apart). No standby Wi-Fi link.",
-                serial, port, endpoint
-            );
-            return Ok(None);
+    for attempt in 0..3 {
+        let mut ports: Vec<u16> =
+            crate::net::mdns::find_adb_tls(std::time::Duration::from_millis(1500))
+                .await
+                .into_iter()
+                .filter(|e| e.serial == serial && e.ip == ip)
+                .map(|e| e.port)
+                .collect();
+        // The newest announcement is listed last; try it first.
+        ports.reverse();
+        for p in usb_adbd_listen_ports(serial).await {
+            if !ports.contains(&p) {
+                ports.push(p);
+            }
         }
-        if !may_rearm(serial) {
-            info!("[HANDOVER] standby Wi-Fi for {} tried less than 10 minutes ago; not restarting adbd again yet", serial);
-            return Ok(None);
+        for port in ports {
+            let endpoint = format!("{}:{}", ip, port);
+            if crate::net::handover::port_open(ip, port).await && adb_connect_ok(&endpoint).await {
+                let profile = cfg.tablets.entry(serial.to_string()).or_default();
+                if profile.wifi_address.as_deref() != Some(endpoint.as_str())
+                    || profile.secure_port != Some(port)
+                {
+                    profile.wifi_address = Some(endpoint.clone());
+                    profile.secure_port = Some(port);
+                    let _ = cfg.save();
+                }
+                info!(
+                    "Wireless debugging link ready for {}: {} (TLS)",
+                    serial, endpoint
+                );
+                return Ok(Some(endpoint));
+            }
         }
-        info!(
-            "[HANDOVER] no Wi-Fi adb link for {}; turning on adb over Wi-Fi at {} (the USB link restarts for about a second)",
-            serial, endpoint
-        );
-        enable_legacy_tcpip(serial, port).await?;
-        let mut up = false;
-        for _ in 0..10 {
+        if attempt < 2 {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-            if port_open(ip, port).await {
-                up = true;
+        }
+    }
+    warn!(
+        "No wireless debugging port answered for {} at {}. On the tablet: Settings > Developer \
+         options > Wireless debugging, turn it on and allow this network (\"Always allow on this \
+         network\"). If this computer was never allowed over USB, pair it there with a code.",
+        serial, ip
+    );
+    Ok(None)
+}
+
+/// Reconnect devices whose saved Wi-Fi address stopped answering, by asking mDNS for their
+/// current wireless-debugging port (it changes when the tablet's Wi-Fi reconnects). Needs no
+/// cable. At most once every 30 seconds.
+pub async fn rediscover_wireless_debugging(stale: Vec<(String, String)>) {
+    if stale.is_empty()
+        || !crate::net::handover::not_within("rediscover", std::time::Duration::from_secs(30))
+    {
+        return;
+    }
+    let found = crate::net::mdns::find_adb_tls(std::time::Duration::from_millis(1500)).await;
+    for (serial, old) in stale {
+        let ip = old
+            .rsplit_once(':')
+            .map(|(h, _)| h.to_string())
+            .unwrap_or_default();
+        for ep in found.iter().rev().filter(|e| e.serial == serial) {
+            let endpoint = format!("{}:{}", ep.ip, ep.port);
+            if endpoint == old || !crate::net::handover::port_open(&ep.ip, ep.port).await {
+                continue;
+            }
+            if adb_connect_ok(&endpoint).await {
+                info!(
+                    "Wireless debugging for {} moved from {} to {} (found over mDNS{})",
+                    serial,
+                    old,
+                    endpoint,
+                    if ep.ip != ip { ", new IP" } else { "" }
+                );
+                let mut cfg = crate::config::FileConfig::load();
+                let profile = cfg.tablets.entry(serial.clone()).or_default();
+                profile.wifi_address = Some(endpoint.clone());
+                profile.secure_port = Some(ep.port);
+                let _ = cfg.save();
                 break;
             }
         }
-        if !up {
-            warn!("[HANDOVER] {} did not open {} after adb tcpip", serial, endpoint);
-            return Ok(None);
-        }
     }
-    let _ = tokio::process::Command::new("adb")
-        .args(["connect", &endpoint])
-        .output()
-        .await;
-    let profile = cfg.tablets.entry(serial.to_string()).or_default();
-    if profile.wifi_address.as_deref() != Some(endpoint.as_str()) {
-        profile.wifi_address = Some(endpoint.clone());
-        let _ = cfg.save();
-    }
-    info!("[HANDOVER] standby Wi-Fi link ready for {}: {}", serial, endpoint);
-    Ok(Some(endpoint))
 }
 
 /// Version-aware automatic provisioning pipeline called when a device connects via USB.
-/// - If API >= 30: Enables wireless debugging if disabled, and attempts mDNS TLS discovery.
+/// - If API >= 30: Enables wireless debugging and connects to its TLS port
+///   ([`connect_wireless_debugging`]). Never opens a plain `adb tcpip` port.
 /// - If API < 30: Gates on allow_legacy_fallback and allocates a unique non-colliding port.
 pub async fn provision_wifi_for_device(
     serial: &str,
@@ -252,48 +311,9 @@ pub async fn provision_wifi_for_device(
 
         if let Some(ip) = get_device_wlan_ip(serial).await {
             info!("Device {} wlan0 IP: {}", serial, ip);
-            // Check if mDNS already advertises the dynamic connect port
-            if let Some(endpoint) = discover_mdns_tls_connect_endpoint(&ip, 3).await {
-                info!(
-                    "Device {} auto-provisioned via secure mDNS: {}",
-                    serial, endpoint
-                );
-                if let Some((_, p_str)) = endpoint.rsplit_once(':') {
-                    if let Ok(p) = p_str.parse::<u16>() {
-                        let profile = cfg.tablets.entry(serial.to_string()).or_default();
-                        profile.secure_port = Some(p);
-                        profile.wifi_address = Some(endpoint.clone());
-                        let _ = cfg.save();
-                    }
-                }
-                let _ = tokio::process::Command::new("adb")
-                    .args(["connect", &endpoint])
-                    .output()
-                    .await;
-                return Ok(Some(endpoint));
-            }
-            // No mDNS answer (it never answers on some laptops) — try the remembered address,
-            // but only if something is really listening there. Record 109: the old code
-            // returned it untested, so a stale address left the tablet with no Wi-Fi link.
-            let remembered = cfg
-                .tablets
-                .get(serial)
-                .and_then(|p| p.wifi_address.clone())
-                .filter(|r| r.rsplit_once(':').map(|(h, _)| h == ip).unwrap_or(false));
-            if let Some(ref r) = remembered {
-                if let Some((_, port)) = r.rsplit_once(':').and_then(|(h, p)| Some((h, p.parse::<u16>().ok()?))) {
-                    if crate::net::handover::port_open(&ip, port).await {
-                        let _ = tokio::process::Command::new("adb")
-                            .args(["connect", r])
-                            .output()
-                            .await;
-                        return Ok(Some(r.clone()));
-                    }
-                }
-            }
-            if cfg.seamless_handover {
-                return ensure_standby_wifi(serial, &ip, cfg).await;
-            }
+            // Record 109: find the TLS port ourselves (mDNS, then the socket table over USB)
+            // instead of `adb mdns services`, which finds nothing on Debian's adb.
+            return connect_wireless_debugging(serial, &ip, cfg).await;
         }
         Ok(None)
     } else {
@@ -344,5 +364,23 @@ pub async fn provision_wifi_for_device(
         }
 
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod adbd_port_tests {
+    use super::parse_adbd_listeners;
+
+    #[test]
+    fn finds_adbd_listeners_only() {
+        // Real lines from the tablet, 17 December 2026: 35721 (another app), 5555 and 37129 (adbd),
+        // 53601 bound to one address.
+        let text = "  sl  local_address remote_address st tx rx tr tm retr uid timeout inode
+   0: 00000000000000000000000000000000:8B89 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 10315        0 2292827
+   1: 00000000000000000000000000000000:15B3 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 2958856
+   2: 0000000000000000FFFF00000601A8C0:D161 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 10240        0 2973186
+   3: 00000000000000000000000000000000:9109 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 2989793
+";
+        assert_eq!(parse_adbd_listeners(text), vec![5555, 37129]);
     }
 }

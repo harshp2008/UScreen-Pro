@@ -200,7 +200,7 @@ fun evaluateDiagnostic(
         DiagnosticState.SOCKET_REFUSED -> if (usbPlugged) {
             "Plugged in, but your PC hasn't opened the link yet. Check that UScreen is running there and USB debugging is allowed."
         } else {
-            "No link to your PC over Wi-Fi yet. Plug in USB once so UScreen can set up Wi-Fi, or check that UScreen is running on your PC."
+            "No link to your PC over Wi-Fi yet. Check that Wireless debugging is on and allowed for this network, and that UScreen is running on your PC. Plugging in USB once sets it up by itself."
         }
         DiagnosticState.WIFI_HOST_UNREACHABLE -> "Wi-Fi connected, but host unreachable. Are you on the same network?"
         DiagnosticState.CONNECTING -> "Waiting for UScreen desktop..."

@@ -32,7 +32,45 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
         );
     };
 
-    println!("Switching {} to Wi-Fi…", serial);
+    // Record 109: Android 11+ gets its own encrypted wireless debugging, not a plain tcpip port.
+    if pairing::query_device_api_level(&serial).await.unwrap_or(0) >= 30 {
+        let _ = Command::new("adb")
+            .args([
+                "-s",
+                &serial,
+                "shell",
+                "settings",
+                "put",
+                "global",
+                "adb_wifi_enabled",
+                "1",
+            ])
+            .output()
+            .await;
+        let Some(ip) = pairing::get_device_wlan_ip(&serial).await else {
+            anyhow::bail!(
+                "The device is not on Wi-Fi. Connect it to the same network as this computer."
+            );
+        };
+        match pairing::connect_wireless_debugging(&serial, &ip, &mut cfg).await? {
+            Some(ep) => {
+                println!(
+                    "Connected over wireless debugging (encrypted) at {}. The cable can come out.",
+                    ep
+                );
+                return Ok(());
+            }
+            None => anyhow::bail!(
+                "Wireless debugging did not answer. On the device: Settings > Developer options > \
+                 Wireless debugging, turn it on and allow this network, then run this again."
+            ),
+        }
+    }
+
+    println!(
+        "Switching {} to Wi-Fi (Android 10 or older: plain adb tcpip, not encrypted)…",
+        serial
+    );
     let out = Command::new("adb")
         .args(["-s", &serial, "tcpip", "5555"])
         .output()

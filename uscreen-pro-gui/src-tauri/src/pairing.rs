@@ -462,8 +462,10 @@ pub async fn pair_via_tailscale(
 /// "Setup via USB": switch the plugged-in device to wireless debugging without any pairing
 /// code. Over USB the host already has an authorized adb shell, so it can enable Wireless
 /// debugging itself (`settings put global adb_wifi_enabled 1`), read the Wi-Fi IP, and connect
-/// to the TLS port advertised via mDNS. If mDNS is blocked it falls back to `adb tcpip 5555`,
-/// which needs no discovery at all. Returns the `ip:port` that `adb connect` accepted.
+/// to its TLS port: the one advertised via mDNS, or, when adb's mDNS finds nothing, adbd's listening
+/// port read from the device's socket table over USB. Android 11 and newer never fall back to
+/// `adb tcpip 5555` (plain, unencrypted adb on the whole network; record 109). Only Android 10 and
+/// older, which have no wireless debugging, use it. Returns the `ip:port` that `adb connect` accepted.
 #[tauri::command]
 pub async fn bootstrap_wireless_over_usb(app: AppHandle, serial: String) -> Result<String, String> {
     adb::require_serial(&serial)?;
@@ -504,15 +506,36 @@ pub async fn bootstrap_wireless_over_usb(app: AppHandle, serial: String) -> Resu
             Duration::from_secs(5),
         )
         .await;
-        if let Some(endpoint) = discover_connect_endpoint(&ip, Duration::from_secs(8)).await {
+        if let Some(endpoint) = discover_connect_endpoint(&ip, Duration::from_secs(4)).await {
             adb::progress(app, PAIR_PROGRESS, Some(&serial), "Connecting...");
             if let Ok(ep) = adb_connect(&endpoint).await {
                 return Ok(ep);
             }
         }
+        // adb's own mDNS finds nothing on some adb builds (Debian's 34.0.4), so read adbd's
+        // listening port over the USB shell instead (record 109).
+        let mut last = String::new();
+        for _ in 0..4 {
+            for port in usb_adbd_ports(&serial).await {
+                let endpoint = format!("{ip}:{port}");
+                adb::progress(app, PAIR_PROGRESS, Some(&serial), "Connecting...");
+                match adb_connect(&endpoint).await {
+                    Ok(ep) => return Ok(ep),
+                    Err(e) => last = e,
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(900)).await;
+        }
+        if sdk.is_some() {
+            return Err(format!(
+                "Wireless debugging did not answer on {ip}. On the device open Settings > Developer \
+                 options > Wireless debugging, turn it on and tap \"Allow\" for this network (tick \
+                 \"Always allow on this network\"), then try again. {last}"
+            ));
+        }
     }
 
-    // Fallback: classic adb-over-TCP, restarted by adbd on port 5555.
+    // Android 10 and older only: classic adb-over-TCP on port 5555 (not encrypted).
     let out = adb::run(Some(&serial), &["tcpip", "5555"], Duration::from_secs(10)).await?;
     let text = combined_of(&out);
     if !out.status.success() && !text.contains("restarting in TCP mode") {
@@ -529,6 +552,69 @@ pub async fn bootstrap_wireless_over_usb(app: AppHandle, serial: String) -> Resu
         }
     }
     Err(format!("Could not connect to {endpoint}: {last}"))
+}
+
+/// adbd's listening ports on every address (uid 2000 = shell, which adbd runs as), read from the
+/// device's `/proc/net/tcp6` and `/proc/net/tcp` over USB, leaving out a plain `adb tcpip` port.
+/// Android 16 hides `service.adb.tls.port` from the shell, but not the socket table (record 109).
+async fn usb_adbd_ports(serial: &str) -> Vec<u16> {
+    let Ok(out) = adb::run(
+        Some(serial),
+        &[
+            "shell",
+            "cat /proc/net/tcp6 /proc/net/tcp; getprop service.adb.tcp.port",
+        ],
+        Duration::from_secs(5),
+    )
+    .await
+    else {
+        return Vec::new();
+    };
+    let text = stdout_of(&out);
+    let legacy: Option<u16> = text.lines().last().and_then(|l| l.trim().parse().ok());
+    adbd_listeners(&text)
+        .into_iter()
+        .filter(|p| Some(*p) != legacy && *p != 5555)
+        .collect()
+}
+
+/// Listening ports of uid 2000 on the wildcard address, from `/proc/net/tcp{,6}` text.
+fn adbd_listeners(text: &str) -> Vec<u16> {
+    let mut ports = Vec::new();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() < 8 || f[3] != "0A" || f[7] != "2000" {
+            continue;
+        }
+        let Some((addr, port)) = f[1].rsplit_once(':') else {
+            continue;
+        };
+        if !addr.chars().all(|c| c == '0') {
+            continue;
+        }
+        if let Ok(p) = u16::from_str_radix(port, 16) {
+            if !ports.contains(&p) {
+                ports.push(p);
+            }
+        }
+    }
+    ports
+}
+
+/// Tests for reading adbd's ports from the socket table.
+#[cfg(test)]
+mod adbd_port_tests {
+    /// Lines from the tablet on 17 December 2026: another app, 5555 and 37129 (adbd), one bound address.
+    #[test]
+    fn finds_adbd_listeners_only() {
+        let text = "  sl  local_address remote_address st tx rx tr tm retr uid timeout inode
+   0: 00000000000000000000000000000000:8B89 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 10315        0 2292827
+   1: 00000000000000000000000000000000:15B3 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 2958856
+   2: 0000000000000000FFFF00000601A8C0:D161 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 10240        0 2973186
+   3: 00000000000000000000000000000000:9109 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 2989793
+";
+        assert_eq!(super::adbd_listeners(text), vec![5555, 37129]);
+    }
 }
 
 /// Tests for host reachability.

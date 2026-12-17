@@ -129,7 +129,9 @@ impl StreamServer {
             let idr_wanted = self.idr_wanted.clone();
             let moved = crate::net::handover::subscribe(self.config.video_port);
             tokio::spawn(async move {
-                if let Err(e) = Self::handle_client(socket, rx, cc, token, sd, idr_wanted, moved).await {
+                if let Err(e) =
+                    Self::handle_client(socket, rx, cc, token, sd, idr_wanted, moved).await
+                {
                     warn!("Client {} disconnected: {}", peer, e);
                 }
                 info!("Client {} session ended", peer);
