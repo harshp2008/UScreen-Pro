@@ -105,9 +105,31 @@ pub async fn usb_adbd_listen_ports(serial: &str) -> Vec<u16> {
     };
     let text = String::from_utf8_lossy(&out.stdout);
     let legacy: Option<u16> = text.lines().last().and_then(|l| l.trim().parse().ok());
+    // adbd also owns the device side of every `adb reverse` tunnel (8890 and 8891 for UScreen).
+    let reverse = match tokio::process::Command::new("adb")
+        .args(["-s", serial, "reverse", "--list"])
+        .output()
+        .await
+    {
+        Ok(o) => reverse_ports(&String::from_utf8_lossy(&o.stdout)),
+        Err(_) => Vec::new(),
+    };
     parse_adbd_listeners(&text)
         .into_iter()
-        .filter(|p| Some(*p) != legacy && *p != 5555)
+        .filter(|p| Some(*p) != legacy && *p != 5555 && !reverse.contains(p))
+        .collect()
+}
+
+/// Device-side ports of `adb reverse --list` lines (`<transport> tcp:8890 tcp:8890`).
+fn reverse_ports(list: &str) -> Vec<u16> {
+    list.lines()
+        .filter_map(|l| {
+            l.split_whitespace()
+                .nth(1)?
+                .strip_prefix("tcp:")?
+                .parse()
+                .ok()
+        })
         .collect()
 }
 
@@ -382,5 +404,11 @@ mod adbd_port_tests {
    3: 00000000000000000000000000000000:9109 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 2989793
 ";
         assert_eq!(parse_adbd_listeners(text), vec![5555, 37129]);
+    }
+
+    #[test]
+    fn reads_reverse_tunnel_ports() {
+        let list = "UsbFfs tcp:8890 tcp:8890\nUsbFfs tcp:8891 tcp:8891\n";
+        assert_eq!(super::reverse_ports(list), vec![8890, 8891]);
     }
 }

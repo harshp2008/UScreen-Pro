@@ -572,9 +572,24 @@ async fn usb_adbd_ports(serial: &str) -> Vec<u16> {
     };
     let text = stdout_of(&out);
     let legacy: Option<u16> = text.lines().last().and_then(|l| l.trim().parse().ok());
+    // adbd also owns the device side of every `adb reverse` tunnel (8890 and 8891 for UScreen).
+    let reverse: Vec<u16> =
+        match adb::run(Some(serial), &["reverse", "--list"], Duration::from_secs(5)).await {
+            Ok(o) => stdout_of(&o)
+                .lines()
+                .filter_map(|l| {
+                    l.split_whitespace()
+                        .nth(1)?
+                        .strip_prefix("tcp:")?
+                        .parse()
+                        .ok()
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        };
     adbd_listeners(&text)
         .into_iter()
-        .filter(|p| Some(*p) != legacy && *p != 5555)
+        .filter(|p| Some(*p) != legacy && *p != 5555 && !reverse.contains(p))
         .collect()
 }
 
