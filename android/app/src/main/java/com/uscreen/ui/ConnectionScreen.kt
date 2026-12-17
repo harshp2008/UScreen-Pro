@@ -172,7 +172,11 @@ fun UScreenMain(
     ) {
         AndroidView(
             factory = { ctx ->
-                SurfaceView(ctx).apply {
+                // The video surface with the tablet-drawn cursor stacked on top of it (experiment
+                // 107). The overlay never takes touches or hover, so the frame hands every event
+                // on to the SurfaceView, where input capture listens.
+                val frame = android.widget.FrameLayout(ctx)
+                val surface = SurfaceView(ctx).apply {
                     holder.setFormat(android.graphics.PixelFormat.OPAQUE)
                     holder.addCallback(
                         /**
@@ -197,6 +201,12 @@ fun UScreenMain(
                         }
                     )
                 }
+                val match = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                frame.addView(surface, android.widget.FrameLayout.LayoutParams(match, match))
+                val cursor = com.uscreen.video.CursorOverlayView(ctx)
+                frame.addView(cursor, android.widget.FrameLayout.LayoutParams(match, match))
+                touchCapture?.cursorSink = cursor
+                frame
             },
             modifier = Modifier.fillMaxSize()
         )

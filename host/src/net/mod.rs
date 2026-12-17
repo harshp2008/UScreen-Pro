@@ -5,10 +5,12 @@
 //! - [`installer`]: the queue that installs the bundled APK on tablets.
 //! - [`stream`]: the loopback video socket.
 //! - [`notices`]: one-shot status messages pushed to the tablet over the input socket.
+//! - [`cursor`]: the pointer's position and picture, forwarded for the tablet to draw (experiment 107).
 //!
 //! The input socket itself lives in [`crate::input`] because it owns the uinput devices.
 
 pub mod adb;
+pub mod cursor;
 pub mod installer;
 pub mod notices;
 pub mod pairing;
