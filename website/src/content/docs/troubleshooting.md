@@ -119,6 +119,23 @@ Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
   on its next check, about every 6 seconds.
 - **Check:** `adb reverse --list` should list `tcp:8890` and `tcp:8891` for the tablet.
 
+### "Connection refused" or "No link to your PC over Wi-Fi yet" without the cable
+
+- **Looks like:** the stream works over USB but stops when the cable comes out.
+- **Why:** the tablet app always dials `127.0.0.1:8890/8891` on the tablet, which only exist while the
+  laptop has an `adb reverse` tunnel to it. Without the cable that tunnel needs a Wi-Fi adb link. Up
+  to record 109, UScreen looked for the tablet's wireless-debugging port with `adb mdns services`,
+  which finds nothing on Debian's adb 34, so no Wi-Fi link was ever made.
+- **Now:** on Android 11 and newer, UScreen finds the encrypted wireless-debugging port itself (its
+  own mDNS query, and over USB the tablet's socket table) and connects to it. It never opens the plain
+  `adb tcpip 5555` port. Unplugging moves the stream to Wi-Fi in about 1.3 s, and plugging in moves it
+  back (`seamless_handover = true`, the default).
+- **Check:** `adb devices` should list the tablet twice: its serial (USB) and `<ip>:<port>` (Wi-Fi).
+  If only the serial shows, on the tablet open Settings > Developer options > Wireless debugging,
+  turn it on and allow this network ("Always allow on this network").
+- **Undo:** `seamless_handover = false` in `~/.config/uscreen/config.toml`, then
+  `systemctl --user restart uscreen`. Details: [record 109](/UScreen-Pro/experiments/109-connection-refused-over-wi-fi-secure-wireless-debugging-and-moving-bet/).
+
 ### The cursor on the tablet trails the real one by a few milliseconds
 
 - The tablet now draws the pointer itself (no `MUTTER_DEBUG_DISABLE_HW_CURSORS=1`, so no cursor
