@@ -133,6 +133,44 @@ Options, not built (each waits for the owner's go):
   into the laptop". It says a laptop port often cannot power the tablet, gives the measured 1.0 A
   drain on USB, and suggests a separate charger or power-delivery hub, Dim when idle, or Wi-Fi.
 
+## Update, 23:10 to 23:23 IST: the phone kept starting a display by itself (MEASURED)
+
+The owner was not using UScreen on the phone, but the laptop's taskbar kept appearing and
+disappearing. The coordinator counted 7 display drops in 5 minutes at 23:10 IST. At this point the
+phone was plugged in over USB as well as on Wi-Fi.
+
+Why the phone started at all: the daemon starts a display for any device that has a saved profile
+(`[tablets.<serial>]` in the config), with no prompt. The phone had one from an earlier test. Before
+record 109 the phone was rarely reachable over adb, so it never came up. Record 109 made it
+reachable over secure wireless debugging and found it again over mDNS, so the old profile was
+enough to start it.
+
+Why the earlier pause made it worse: a paused device is skipped by the code that tears sessions
+down, so `uscreen pause-device` kept the crashing session alive instead of stopping it.
+
+What was done (laptop side only, nothing on the phone changed):
+
+1. Removed the phone's two profiles, `[tablets.RZCX809Y0FT]` and `[tablets."192.168.1.8:34613"]`, from
+   `~/.config/uscreen/config.toml`. Backup: `~/.local/share/uscreen-backups/before-phone-unpair-2318/config.toml`.
+2. `uscreen resume-device 192.168.1.8:34613`, so the paused session could be torn down.
+
+Result: "Device on Slot 2 disconnected (192.168.1.8:34613)" at 23:20:21. In the next 2 minutes there
+were 0 new phone displays, 0 encoder restarts, and the daemon did not write the profile back. The
+tablet kept streaming.
+
+Still open: the compositor probe still logs a worst round trip of 271 to 347 ms once a minute (another
+line in the same minute reads 8 to 167 ms). That is no longer the phone and needs its own look.
+
+Undo: copy the backup above back to `~/.config/uscreen/config.toml`. The phone then starts again the
+next time it is reachable, and loops again until the record 110 helper fix is installed.
+
+Bugs added to the list:
+
+- A device with a saved profile starts a display on its own, with no prompt. Proposed fix (waits for
+  the owner): only start on its own a device the user picked as a display; anything else asks first
+  on the laptop.
+- `pause-device` blocks teardown, so a crashing paused session keeps looping.
+
 ## Undo
 
 - Helper fixes: revert the commit on `feat/seamless-handover`, or remove the size check and the
