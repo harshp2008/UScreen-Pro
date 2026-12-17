@@ -11,13 +11,18 @@ use tokio::process::Command;
 pub fn parse_max_refresh(dumpsys: &str) -> Option<u32> {
     let mut best: Option<f32> = None;
     for line in dumpsys.lines() {
-        let Some(start) = line.find("supportedModes [") else { continue };
+        let Some(start) = line.find("supportedModes [") else {
+            continue;
+        };
         let rest = &line[start..];
         for key in ["fps=", "vsync="] {
             let mut s = rest;
             while let Some(i) = s.find(key) {
                 s = &s[i + key.len()..];
-                let num: String = s.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+                let num: String = s
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit() || *c == '.')
+                    .collect();
                 if let Ok(v) = num.parse::<f32>() {
                     if (24.0..=480.0).contains(&v) && best.map_or(true, |b| v > b) {
                         best = Some(v);
@@ -33,7 +38,9 @@ pub fn parse_max_refresh(dumpsys: &str) -> Option<u32> {
 pub async fn max_refresh_hz(serial: &str) -> Option<u32> {
     let out = tokio::time::timeout(
         Duration::from_secs(4),
-        Command::new("adb").args(["-s", serial, "shell", "dumpsys", "display"]).output(),
+        Command::new("adb")
+            .args(["-s", serial, "shell", "dumpsys", "display"])
+            .output(),
     )
     .await
     .ok()?
@@ -62,6 +69,9 @@ mod tests {
     /// No modes listed: unknown, so nothing gets capped.
     #[test]
     fn unknown_without_modes() {
-        assert_eq!(parse_max_refresh("Display Devices: size=1\nrenderFrameRate 60.0"), None);
+        assert_eq!(
+            parse_max_refresh("Display Devices: size=1\nrenderFrameRate 60.0"),
+            None
+        );
     }
 }

@@ -89,8 +89,23 @@ async fn main() -> Result<()> {
             ten_bit,
         }) => cli::commands::check_encoder(encoder, vaapi_device.as_deref(), *ten_bit).await?,
         Some(Commands::Doctor { .. }) => cli::doctor::run().await?,
-        Some(Commands::Tune { serial, secs, apply, software, no_content, screen }) => {
-            cli::tune::run(serial.as_deref(), *secs, *apply, *software, *no_content, screen).await?
+        Some(Commands::Tune {
+            serial,
+            secs,
+            apply,
+            software,
+            no_content,
+            screen,
+        }) => {
+            cli::tune::run(
+                serial.as_deref(),
+                *secs,
+                *apply,
+                *software,
+                *no_content,
+                screen,
+            )
+            .await?
         }
         Some(Commands::TabletRules { vid, pid, hide }) => {
             let ids = match (vid.as_deref(), pid.as_deref()) {
@@ -160,16 +175,15 @@ async fn main() -> Result<()> {
 fn setup_logging() {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| {
-                    // `uscreen tune` prints its own table; the config module's info lines would
-                    // bury it, so it logs warnings only unless RUST_LOG says otherwise.
-                    if std::env::args().nth(1).as_deref() == Some("tune") {
-                        "uscreen=warn".into()
-                    } else {
-                        "uscreen=info".into()
-                    }
-                }),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                // `uscreen tune` prints its own table; the config module's info lines would
+                // bury it, so it logs warnings only unless RUST_LOG says otherwise.
+                if std::env::args().nth(1).as_deref() == Some("tune") {
+                    "uscreen=warn".into()
+                } else {
+                    "uscreen=info".into()
+                }
+            }),
         )
         .with_target(true)
         .with_line_number(true)

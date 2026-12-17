@@ -300,6 +300,8 @@ mod helper_encode_tests {
 
     #[test]
     fn a_missing_helper_has_no_encoder() {
-        assert!(!helper_has_encoder(std::path::Path::new("/nonexistent/evdi_helper")));
+        assert!(!helper_has_encoder(std::path::Path::new(
+            "/nonexistent/evdi_helper"
+        )));
     }
 }

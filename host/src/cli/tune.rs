@@ -74,11 +74,17 @@ async fn control(cmd: &str, timeout: Duration) -> Result<String> {
 async fn connected_serial(cfg: &FileConfig, want: Option<&str>) -> Result<String> {
     if let Some(w) = want {
         if !cfg.tablets.contains_key(w) {
-            bail!("no saved profile for {} in config.toml; connect it once first", w);
+            bail!(
+                "no saved profile for {} in config.toml; connect it once first",
+                w
+            );
         }
         return Ok(w.to_string());
     }
-    let out = tokio::process::Command::new("adb").arg("devices").output().await?;
+    let out = tokio::process::Command::new("adb")
+        .arg("devices")
+        .output()
+        .await?;
     let text = String::from_utf8_lossy(&out.stdout);
     for line in text.lines().skip(1) {
         let mut parts = line.split_whitespace();
@@ -113,7 +119,10 @@ fn encoders_here(software: bool) -> Vec<(String, bool)> {
 
 fn set_profile(serial: &str, c: &Candidate) -> Result<()> {
     let mut cfg = FileConfig::load();
-    let p = cfg.tablets.get_mut(serial).context("profile vanished from config.toml")?;
+    let p = cfg
+        .tablets
+        .get_mut(serial)
+        .context("profile vanished from config.toml")?;
     p.encoder = Some(c.encoder.clone());
     p.ten_bit = Some(c.ten_bit);
     p.quality = Some(c.quality);
@@ -135,8 +144,9 @@ async fn measure(serial: &str, c: &Candidate, secs: u64) -> Result<Measured> {
     }
     tokio::time::sleep(Duration::from_secs(2)).await;
     tokio::time::sleep(Duration::from_secs(secs)).await;
-    let j: serde_json::Value =
-        serde_json::from_str(&control(&format!("LATENCY {}", secs), Duration::from_secs(5)).await?)?;
+    let j: serde_json::Value = serde_json::from_str(
+        &control(&format!("LATENCY {}", secs), Duration::from_secs(5)).await?,
+    )?;
     let f = |k: &str| j.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
     let samples = f("samples");
     let (p50, p95) = if f("true_e2e_samples") > 0.0 {
@@ -144,7 +154,12 @@ async fn measure(serial: &str, c: &Candidate, secs: u64) -> Result<Measured> {
     } else {
         (f("encode_to_display_p50_ms"), f("encode_to_display_p95_ms"))
     };
-    Ok(Measured { c: c.clone(), fps: samples / secs as f64, e2e_p50: p50, e2e_p95: p95 })
+    Ok(Measured {
+        c: c.clone(),
+        fps: samples / secs as f64,
+        e2e_p50: p50,
+        e2e_p95: p95,
+    })
 }
 
 /// True once the tablet has reported frames during the last second.
@@ -176,7 +191,9 @@ fn best(results: &[Measured], target_fps: u32) -> Option<&Measured> {
             if (a.lag() - b.lag()).abs() <= 2.0 {
                 a.c.quality.cmp(&b.c.quality)
             } else {
-                a.lag().partial_cmp(&b.lag()).unwrap_or(std::cmp::Ordering::Equal)
+                a.lag()
+                    .partial_cmp(&b.lag())
+                    .unwrap_or(std::cmp::Ordering::Equal)
             }
         })
 }
@@ -215,7 +232,10 @@ pub async fn run(
     if control("PING", Duration::from_secs(3)).await? != "PONG" {
         bail!("the daemon did not answer PING");
     }
-    let target = original.fps.unwrap_or(cfg.fps).min(original.max_refresh_hz.unwrap_or(u32::MAX));
+    let target = original
+        .fps
+        .unwrap_or(cfg.fps)
+        .min(original.max_refresh_hz.unwrap_or(u32::MAX));
     let base_quality = original.quality.unwrap_or(cfg.quality);
     let base_bitrate = original.bitrate.unwrap_or(cfg.bitrate);
 
@@ -225,10 +245,19 @@ pub async fn run(
     }
     std::fs::write(&backup, toml::to_string_pretty(&original)?)
         .with_context(|| format!("could not write backup {:?}", backup))?;
-    println!("Tuning {} at {} fps, {} s per setting. Original profile saved to {:?}.", serial, target, secs, backup);
-    println!("The tablet blanks for a moment on every change. Ctrl+C puts the original settings back.");
+    println!(
+        "Tuning {} at {} fps, {} s per setting. Original profile saved to {:?}.",
+        serial, target, secs, backup
+    );
+    println!(
+        "The tablet blanks for a moment on every change. Ctrl+C puts the original settings back."
+    );
 
-    let mut content = if no_content { None } else { start_content(screen, target) };
+    let mut content = if no_content {
+        None
+    } else {
+        start_content(screen, target)
+    };
     if content.is_some() {
         println!("Moving test picture shown on {} with mpv.", screen);
     } else {
@@ -256,7 +285,10 @@ pub async fn run(
                 print!("  {:<48} ", c.to_string());
                 match measure(&serial, &c, secs).await {
                     Ok(m) => {
-                        println!("{:5.1} fps  lag {:5.1} ms (p95 {:5.1})", m.fps, m.e2e_p50, m.e2e_p95);
+                        println!(
+                            "{:5.1} fps  lag {:5.1} ms (p95 {:5.1})",
+                            m.fps, m.e2e_p50, m.e2e_p95
+                        );
                         Some(m)
                     }
                     Err(e) => {
@@ -273,7 +305,10 @@ pub async fn run(
         let _ = measure(
             &serial,
             &Candidate {
-                encoder: original.encoder.clone().unwrap_or_else(|| cfg.encoder.clone()),
+                encoder: original
+                    .encoder
+                    .clone()
+                    .unwrap_or_else(|| cfg.encoder.clone()),
                 ten_bit: false,
                 quality: base_quality,
                 bitrate: base_bitrate,
@@ -289,7 +324,12 @@ pub async fn run(
                     continue;
                 }
             }
-            let c = Candidate { encoder: enc, ten_bit: ten, quality: base_quality, bitrate: base_bitrate };
+            let c = Candidate {
+                encoder: enc,
+                ten_bit: ten,
+                quality: base_quality,
+                bitrate: base_bitrate,
+            };
             if let Some(m) = run_one(c).await {
                 results.push(m);
             }
@@ -302,11 +342,18 @@ pub async fn run(
             if q == enc_best.quality {
                 continue;
             }
-            if let Some(m) = run_one(Candidate { quality: q, ..enc_best.clone() }).await {
+            if let Some(m) = run_one(Candidate {
+                quality: q,
+                ..enc_best.clone()
+            })
+            .await
+            {
                 results.push(m);
             }
         }
-        let q_best = best(&results, target).map(|m| m.c.clone()).unwrap_or(enc_best);
+        let q_best = best(&results, target)
+            .map(|m| m.c.clone())
+            .unwrap_or(enc_best);
         if q_best.encoder == "h264_vaapi" {
             println!("3/3 bitrate ceiling: skipped, h264_vaapi runs at constant quality here, so the ceiling changes nothing");
             return Ok(results);
@@ -316,7 +363,12 @@ pub async fn run(
             if br == q_best.bitrate {
                 continue;
             }
-            if let Some(m) = run_one(Candidate { bitrate: br, ..q_best.clone() }).await {
+            if let Some(m) = run_one(Candidate {
+                bitrate: br,
+                ..q_best.clone()
+            })
+            .await
+            {
                 results.push(m);
             }
         }
@@ -347,14 +399,23 @@ pub async fn run(
     match best(&results, target) {
         Some(w) if apply => {
             set_profile(&serial, &w.c)?;
-            println!("\nBest: {} ({:.1} fps, lag {:.1} ms). Applied to {}.", w.c, w.fps, w.lag(), serial);
+            println!(
+                "\nBest: {} ({:.1} fps, lag {:.1} ms). Applied to {}.",
+                w.c,
+                w.fps,
+                w.lag(),
+                serial
+            );
         }
         Some(w) => {
             restore("");
             println!("Best: {} ({:.1} fps, lag {:.1} ms). Original settings kept; run with --apply to use it.", w.c, w.fps, w.lag());
         }
         None => {
-            restore(&format!("\nNo setting held {} fps; original settings kept.", target));
+            restore(&format!(
+                "\nNo setting held {} fps; original settings kept.",
+                target
+            ));
         }
     }
     let _ = control(&format!("RESTART_WAIT {}", serial), Duration::from_secs(40)).await;
@@ -363,7 +424,10 @@ pub async fn run(
 
 fn dirs_backup(serial: &str) -> std::path::PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
-    let safe: String = serial.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    let safe: String = serial
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
     std::path::PathBuf::from(home).join(format!(".local/share/uscreen/tune-backup-{}.toml", safe))
 }
 
@@ -373,7 +437,12 @@ mod tests {
 
     fn m(enc: &str, q: u32, fps: f64, lag: f64) -> Measured {
         Measured {
-            c: Candidate { encoder: enc.into(), ten_bit: false, quality: q, bitrate: 30_000 },
+            c: Candidate {
+                encoder: enc.into(),
+                ten_bit: false,
+                quality: q,
+                bitrate: 30_000,
+            },
             fps,
             e2e_p50: lag,
             e2e_p95: lag + 5.0,

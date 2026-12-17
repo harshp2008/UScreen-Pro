@@ -75,7 +75,9 @@ mod tests {
 /// `XDG_CURRENT_DESKTOP` (a colon-separated list such as `ubuntu:GNOME`). Mirrors the daemon's own check.
 fn dynamic_pen_from(session: &str, desktop: &str) -> bool {
     session.eq_ignore_ascii_case("wayland")
-        && desktop.split(':').any(|d| d.trim().eq_ignore_ascii_case("GNOME"))
+        && desktop
+            .split(':')
+            .any(|d| d.trim().eq_ignore_ascii_case("GNOME"))
 }
 
 /// Tauri command: whether to offer the Dynamic pen style in this session.

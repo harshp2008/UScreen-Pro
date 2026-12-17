@@ -69,7 +69,11 @@ pub(super) async fn apply_profile_keys(
         if let Some(hz) = crate::net::adb::max_refresh_hz(serial).await {
             max_hz = Some(hz);
             let mut fresh = FileConfig::load();
-            if let Some(key) = keys.iter().copied().find(|k| fresh.tablets.contains_key(*k)) {
+            if let Some(key) = keys
+                .iter()
+                .copied()
+                .find(|k| fresh.tablets.contains_key(*k))
+            {
                 if let Some(entry) = fresh.tablets.get_mut(key) {
                     entry.max_refresh_hz = Some(hz);
                     let _ = fresh.save();
@@ -80,7 +84,10 @@ pub(super) async fn apply_profile_keys(
     }
     if let Some(hz) = max_hz {
         if s.fps > hz {
-            info!("Frame rate capped at {} fps: the tablet's display supports up to {} Hz (set: {})", hz, hz, s.fps);
+            info!(
+                "Frame rate capped at {} fps: the tablet's display supports up to {} Hz (set: {})",
+                hz, hz, s.fps
+            );
             s.fps = hz;
         }
     }

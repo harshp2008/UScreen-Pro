@@ -33,7 +33,10 @@ impl CaptureManager {
         // Round 5: on by default when the helper can encode (see helper::helper_encodes).
         if super::helper::helper_encodes(&self.config) && encoder == "h264_vaapi" {
             let fifo = fifo_path_for(self.config.instance);
-            info!("Encoder runs in the helper (zero-copy): reading {} directly", fifo);
+            info!(
+                "Encoder runs in the helper (zero-copy): reading {} directly",
+                fifo
+            );
             let mut cmd = Command::new("cat");
             cmd.arg(&fifo)
                 .stdout(Stdio::piped())

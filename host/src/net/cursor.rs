@@ -40,7 +40,10 @@ pub struct CursorPos {
 /// Microseconds since this process first asked, on the monotonic clock.
 pub fn now_us() -> u64 {
     static START: OnceLock<std::time::Instant> = OnceLock::new();
-    START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_micros() as u64
 }
 
 /// The pointer's picture and whether it is shown on this output.
@@ -127,9 +130,21 @@ impl ShapeCache {
 /// What one helper line means for the cursor.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CursorLine {
-    Move { x: i32, y: i32, mode_w: u32, mode_h: u32 },
+    Move {
+        x: i32,
+        y: i32,
+        mode_w: u32,
+        mode_h: u32,
+    },
     Hidden,
-    Shown { id: u32, w: u32, h: u32, hot_x: i32, hot_y: i32, argb_b64: Option<String> },
+    Shown {
+        id: u32,
+        w: u32,
+        h: u32,
+        hot_x: i32,
+        hot_y: i32,
+        argb_b64: Option<String>,
+    },
 }
 
 /// Parse a `CURSOR_MOVE` or `CURSOR_SET` line; `None` for any other line or a malformed one.
@@ -162,7 +177,14 @@ pub fn parse_line(line: &str) -> Option<CursorLine> {
             return None;
         }
     }
-    Some(CursorLine::Shown { id, w, h, hot_x, hot_y, argb_b64 })
+    Some(CursorLine::Shown {
+        id,
+        w,
+        h,
+        hot_x,
+        hot_y,
+        argb_b64,
+    })
 }
 
 /// Apply a helper line to `instance`'s cursor state. Returns true when the line was a cursor line
@@ -172,7 +194,12 @@ pub fn handle_helper_line(instance: u32, line: &str, cache: &mut ShapeCache) -> 
         return false;
     }
     match parse_line(line) {
-        Some(CursorLine::Move { x, y, mode_w, mode_h }) => with_slot(instance, |s| {
+        Some(CursorLine::Move {
+            x,
+            y,
+            mode_w,
+            mode_h,
+        }) => with_slot(instance, |s| {
             s.pos.send_modify(|p| {
                 p.x = x;
                 p.y = y;
@@ -183,7 +210,14 @@ pub fn handle_helper_line(instance: u32, line: &str, cache: &mut ShapeCache) -> 
             })
         }),
         Some(CursorLine::Hidden) => hide(instance),
-        Some(CursorLine::Shown { id, w, h, hot_x, hot_y, argb_b64 }) => {
+        Some(CursorLine::Shown {
+            id,
+            w,
+            h,
+            hot_x,
+            hot_y,
+            argb_b64,
+        }) => {
             let image = match argb_b64 {
                 Some(b) => Some(cache.insert(id, &b)),
                 None => cache.images.get(&id).cloned(),
@@ -204,7 +238,10 @@ pub fn handle_helper_line(instance: u32, line: &str, cache: &mut ShapeCache) -> 
                     })
                 }),
                 None => {
-                    warn!("Cursor image {} was never sent by the helper; hiding the tablet cursor", id);
+                    warn!(
+                        "Cursor image {} was never sent by the helper; hiding the tablet cursor",
+                        id
+                    );
                     hide(instance);
                 }
             }
@@ -255,13 +292,21 @@ mod tests {
     fn parses_a_move() {
         assert_eq!(
             parse_line("CURSOR_MOVE -3 711 2560 1600"),
-            Some(CursorLine::Move { x: -3, y: 711, mode_w: 2560, mode_h: 1600 })
+            Some(CursorLine::Move {
+                x: -3,
+                y: 711,
+                mode_w: 2560,
+                mode_h: 1600
+            })
         );
     }
 
     #[test]
     fn a_disabled_set_hides() {
-        assert_eq!(parse_line("CURSOR_SET 0 0 0 0 0 0"), Some(CursorLine::Hidden));
+        assert_eq!(
+            parse_line("CURSOR_SET 0 0 0 0 0 0"),
+            Some(CursorLine::Hidden)
+        );
     }
 
     #[test]
@@ -272,7 +317,11 @@ mod tests {
     #[test]
     fn other_lines_are_left_alone() {
         let mut cache = ShapeCache::default();
-        assert!(!handle_helper_line(9001, "MODE_CHANGED 2560 1600 60", &mut cache));
+        assert!(!handle_helper_line(
+            9001,
+            "MODE_CHANGED 2560 1600 60",
+            &mut cache
+        ));
         assert!(!handle_helper_line(9001, "POINTER_IN_TABLET 1", &mut cache));
     }
 
@@ -281,12 +330,24 @@ mod tests {
         let instance = 9002;
         let mut cache = ShapeCache::default();
         let rx = shape_rx(instance);
-        assert!(handle_helper_line(instance, &format!("CURSOR_SET 1 42 1 1 0 0 {RED_1X1}"), &mut cache));
+        assert!(handle_helper_line(
+            instance,
+            &format!("CURSOR_SET 1 42 1 1 0 0 {RED_1X1}"),
+            &mut cache
+        ));
         assert!(rx.borrow().visible);
-        assert!(handle_helper_line(instance, "CURSOR_SET 0 0 0 0 0 0", &mut cache));
+        assert!(handle_helper_line(
+            instance,
+            "CURSOR_SET 0 0 0 0 0 0",
+            &mut cache
+        ));
         assert!(!rx.borrow().visible);
         // The helper does not resend pixels it already sent.
-        assert!(handle_helper_line(instance, "CURSOR_SET 1 42 1 1 0 0", &mut cache));
+        assert!(handle_helper_line(
+            instance,
+            "CURSOR_SET 1 42 1 1 0 0",
+            &mut cache
+        ));
         let shape = rx.borrow().clone();
         assert!(shape.visible);
         assert_eq!(&*shape.argb_b64, RED_1X1);
@@ -295,7 +356,10 @@ mod tests {
         let first = shape_json(&shape, &mut sent);
         assert!(first.contains("\"argb\""));
         let second = shape_json(&shape, &mut sent);
-        assert!(!second.contains("\"argb\""), "a connection gets the pixels once");
+        assert!(
+            !second.contains("\"argb\""),
+            "a connection gets the pixels once"
+        );
     }
 
     #[test]
@@ -303,7 +367,11 @@ mod tests {
         let instance = 9003;
         let mut cache = ShapeCache::default();
         let rx = shape_rx(instance);
-        assert!(handle_helper_line(instance, "CURSOR_SET 1 99 1 1 0 0", &mut cache));
+        assert!(handle_helper_line(
+            instance,
+            "CURSOR_SET 1 99 1 1 0 0",
+            &mut cache
+        ));
         assert!(!rx.borrow().visible);
     }
 
@@ -315,10 +383,16 @@ mod tests {
         handle_helper_line(instance, "CURSOR_MOVE 10 20 2560 1600", &mut cache);
         handle_helper_line(instance, "CURSOR_MOVE 10 20 2560 1600", &mut cache);
         let p = *rx.borrow();
-        assert_eq!((p.x, p.y, p.mode_w, p.mode_h, p.seq), (10, 20, 2560, 1600, 2));
+        assert_eq!(
+            (p.x, p.y, p.mode_w, p.mode_h, p.seq),
+            (10, 20, 2560, 1600, 2)
+        );
         assert_eq!(
             pos_json(&p),
-            format!(r#"{{"mh":1600,"mw":2560,"t":{},"type":"cursor","x":10,"y":20}}"#, p.t_us)
+            format!(
+                r#"{{"mh":1600,"mw":2560,"t":{},"type":"cursor","x":10,"y":20}}"#,
+                p.t_us
+            )
         );
     }
 }
