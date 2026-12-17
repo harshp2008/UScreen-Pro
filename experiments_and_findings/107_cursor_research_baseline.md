@@ -452,3 +452,53 @@ Offline tests, 180 grey frames piped in, no files written, with the live stream 
   full screen on the tablet, S Pen hover, shape changes, crossing between screens.
 - Frames into the GPU without the copy (helper change), for a real 60 fps.
 - The whole laptop-to-tablet cursor delay, end to end.
+
+## Round 3: why the cursor still hopped, and the fix (17 Dec 2026, 13:20–13:46 IST)
+
+Harsh (07:50 UTC): "It is smoother, I guess, but still... It doesn't feel great... it says 38 FPS and doesn't feel like 90 hertz."
+
+### Check on the combined build (uscreen-sync108, app 1702921-us1)
+
+- **The arrow is the tablet's own layer, not the video.** SurfaceFlinger lists `uscreen-cursor` at z=2147483647 above the video SurfaceView, and the helper reports "cursor left out of the stream".
+- **Clippy on the combined build:** `cargo clippy --all-targets` gives no warnings. The `div_ceil` fix at `cursor.rs:150` was already merged.
+- **The 10 moves a second seen at 13:20 was his own slow, stop-start mouse use.** The tablet's "gap on the computer" figure counts the pauses too. A steady sweep gives 59–60 moves a second at every speed.
+
+Synthetic sweep (`sweep2.py`: STEP px per mouse event at 125 Hz, square loop, 11 s), numbers per 5 s window while moving:
+
+| Build | Speed | Computer gap p50 | Arrival gap p10 / p50 / p90 | Refreshes | Pointer moved | Stood still while moving |
+| --- | --- | --- | --- | --- | --- | --- |
+| us1 (round 2) | 1 px | 16.7 ms | 0.6 / 16.8 / 36.0 ms | 451 | 305 | not counted |
+| us1 | 4 px | 16.7 ms | 0.6 / 16.0 / 35.3 ms | 452 | 339 | not counted |
+| us1 | 12 px | 16.7 ms | 0.6 / 15.2 / 34.4 ms | 448 | 219 | not counted |
+| tc7 | 1 px | 16.7 ms | 0.7 / 16.1 / 35.2 ms | 452 | 438 | 14 |
+| tc7 | 4 px | 16.7 ms | 0.6 / 16.0 / 35.3 ms | 451 | 434 | 17 |
+| tc7 | 12 px | 16.6 ms | 0.8 / 15.6 / 35.3 ms | 452 | 345 | 107 |
+| **tc8** | 1 px | 16.7 ms | 0.8 / 16.5 / 35.1 ms | 452 | **438** | 14 |
+| **tc8** | 4 px | 16.7 ms | 0.7 / 15.7 / 35.0 ms | 452 | **444** | 8 |
+| **tc8** | 12 px | 16.7 ms | 0.7 / 15.7 / 34.3 ms | 452 | **434** | 18 |
+
+### What was wrong
+
+- The computer sends the pointer evenly, 60 times a second. The tablet refreshes 90 times a second and places the layer at every refresh.
+- **The moves reach the tablet in pairs:** two together, then nothing for about 33 ms (arrival gap p10 0.6 ms, p90 36 ms). Compared with the fastest move, a move is late by p50 11–16 ms, p90 27–31 ms, max about 43 ms.
+- Round 2 drew the pointer ahead of the newest move, capped at 40 ms and 64 px. Waiting for the next pair ran past the cap, so **the pointer stood still on about a third of refreshes and then jumped.** At fast speed it was half. That is the "jumping from one point to another" he described, and why it didn't feel like 90 Hz.
+- **Where the pairs come from:** the adb USB link that carries the input socket (`adb reverse`, UsbFfs). The computer side sends each move the moment it has it (one WebSocket message per move, Nagle off). adb's faster mode (`delayed_ack`) would remove the wait between packets, but the tablet's adb does not offer it. Tried Debian adb 34.0.4 and SDK adb 37.0.1 with `ADB_BURST_MODE=1`: neither listed it. The normal adb server was put back.
+
+### The fix (branch `feat/tablet-drawn-cursor`, not pushed)
+
+- **`ae1d56b`:** `CursorMotion` keeps the last 8 moves and draws the pointer where the computer's pointer was when the frame reaches the screen, less a small wait. The wait covers most late moves (adapts, at most 40 ms), so most refreshes fall between two moves that have both arrived and the pointer is drawn between them. Past the newest move it carries on at its speed for at most 30 ms. The 5 s log now shows how late moves were, the wait, and refreshes where the pointer stood still.
+- **`d7bc055`:** distance cap 64 → 128 px (the fast case parked at the cap), wait covers 90% of late moves, and a guess past the newest move eases back to it over 30 ms when moves stop instead of jumping back.
+- Android unit tests: **64 passed, 0 failed** (CursorMotionTest 12, including "moves in pairs give a pointer that never stands still or jumps" and "a stop eases back without a jump").
+
+### Test builds
+
+- tc7: worktree `UScreen-tc7-wt`, branch `test/combined-cursor-tc7` (combined build `2851ac8` + `ae1d56b`), version `fd2b062-tc7`. uscreen `f9561164`, helper `34d43168` (us1's, unchanged), APK `437f2340`.
+- **tc8 (running now):** same branch + `d7bc055`, version `c1513bd-tc8`, unit `uscreen-tabletcursor8`. uscreen `79af94d1`, helper `34d43168`, APK `c630539f`.
+- Back to the combined build: `systemctl --user stop uscreen-tabletcursor8`, then `systemd-run --user --unit=uscreen-sync108 --collect --setenv=USCREEN_CURSOR_EVENTS=1 ~/.local/share/uscreen-research/108/build-us1/uscreen --helper ~/.local/share/uscreen-research/108/build-us1/evdi_helper start` (the app is reinstalled on version mismatch).
+
+### Cost, and what's left
+
+- **The cost is about 30 ms of wait.** The pointer is drawn where the computer's pointer was about 10 ms before the refresh starts, measured on the fastest-move clock. Round 2 aimed 20 ms ahead but stalled. The absolute motion-to-photon time is not measured, because the two clocks are not synced; the parts are: link delay over the fastest move p50 14 ms, wait 28–31 ms, about one to two refreshes to the screen.
+- If it feels behind, the wait share (`DELAY_QUANTILE`, 0.9) can come down, at the cost of some stalls.
+- **Removing the pairs at the source** needs the cursor off the adb link, for example a direct Wi-Fi or USB-network socket. Not started.
+- 2–4% of refreshes still stand still while moving (8–20 of 452).
