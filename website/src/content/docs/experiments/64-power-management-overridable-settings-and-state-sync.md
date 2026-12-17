@@ -1,7 +1,7 @@
 ---
 title: "64 Power management, overridable settings and state sync"
 sidebar:
-  order: 43
+  order: 45
   label: "64 Power management, overridable settings and state sync"
 ---
 

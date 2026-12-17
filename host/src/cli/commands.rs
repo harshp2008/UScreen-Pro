@@ -119,8 +119,13 @@ pub(crate) async fn list_displays() -> Result<()> {
 ///
 /// Does not touch the config file or any running daemon, so a GUI can ask "would this encoder
 /// work?" before it applies the setting. `vaapi_device` pins the render node for VAAPI encoders
-/// (an empty string means "choose automatically").
-pub(crate) async fn check_encoder(encoder: &str, vaapi_device: Option<&str>) -> Result<()> {
+/// (an empty string means "choose automatically"). `ten_bit` checks the 10-bit (Main10) encode
+/// the stream would use with 10-bit ticked; an encoder that stays 8-bit fails with that reason.
+pub(crate) async fn check_encoder(
+    encoder: &str,
+    vaapi_device: Option<&str>,
+    ten_bit: bool,
+) -> Result<()> {
     // The old gstreamer-style alias.
     let encoder = if encoder == "vaapih264enc" {
         "h264_vaapi"
@@ -132,9 +137,12 @@ pub(crate) async fn check_encoder(encoder: &str, vaapi_device: Option<&str>) -> 
             crate::capture::encoders::ensure_vaapi_device(device).await;
         }
     }
-    crate::capture::encoders::probe(encoder)
-        .await
-        .map_err(anyhow::Error::msg)?;
-    println!("{encoder}: ok");
+    let checked = if ten_bit {
+        crate::capture::encoders::probe_ten_bit(encoder).await
+    } else {
+        crate::capture::encoders::probe(encoder).await
+    };
+    checked.map_err(anyhow::Error::msg)?;
+    println!("{encoder}{}: ok", if ten_bit { " (10-bit)" } else { "" });
     Ok(())
 }

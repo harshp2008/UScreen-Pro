@@ -1,7 +1,7 @@
 ---
 title: "53b Setup errors, Host Offline, Debugging Disabled"
 sidebar:
-  order: 39
+  order: 41
   label: "53b Setup errors, Host Offline, Debugging Disabled"
 ---
 

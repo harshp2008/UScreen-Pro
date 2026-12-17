@@ -1,7 +1,7 @@
 ---
 title: "56 RCA: login freeze of GNOME (mutter 46.2) with the UScreen daemon / EVDI"
 sidebar:
-  order: 40
+  order: 42
   label: "56 RCA: login freeze of GNOME (mutter 46.2) with the UScreen"
 ---
 
@@ -13,7 +13,7 @@ Status: **fix implemented and unit/integration-tested; live verification on real
 | **Date** | not recorded |
 | **Build** | `e4c1387`, `bb422e2`, `adc91ac` (as written in the file) |
 | **Verdict** | not recorded |
-| **Raw results** | Kept in the repository under `experiments_and_findings/56_evidence/`; not published. |
+| **Raw results** | not recorded |
 
 ## What was tested
 

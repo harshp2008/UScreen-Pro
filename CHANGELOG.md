@@ -5,9 +5,31 @@
 # Changelog
 
 Full notes for each version are on the
-[releases page](https://github.com/majmichu1/UScreen/releases).
+[releases page](https://github.com/harshp2008/UScreen-Pro/releases); versions up to
+1.2.12, before UScreen Pro split off, are on
+[upstream UScreen's](https://github.com/majmichu1/UScreen/releases).
 
 ## Unreleased
+
+Upstream fixes from UScreen 1.2.15 to 1.2.20, re-done for this tree (see
+`experiments_and_findings/108_upstream_sync_1.2.20.md`):
+
+- The tablet app's relaunch wait now really grows (5 s, 10 s, 20 s, ... 10 min)
+  when the app keeps crashing right after it opens. Seeing it alive for a moment
+  used to reset the wait, so a crashing app was reopened every few seconds.
+- The `adb reverse` tunnels are put back by themselves when the adb server was
+  killed or restarted while the tablet stayed plugged in; the stream used to stay
+  stuck on "connecting" until a replug.
+- `uscreen doctor` suggests the HEVC encoder of the GPU in use (hevc_vaapi on
+  Intel/AMD, not always hevc_nvenc), only after a test frame encodes, and offers
+  10-bit only where a Main10 test frame encodes. `uscreen check-encoder --ten-bit`
+  checks the same. The stream log says when a 10-bit setting is ignored on
+  hevc_vaapi (which stays 8-bit on purpose).
+- The systemd unit no longer runs `uscreen stop` as `ExecStop`, which could stop
+  a daemon that had just been started again by a restart.
+- The update check, the tablet's "UScreen Pro is working" note, the GNOME
+  extension, the packages and the release script point at
+  github.com/harshp2008/UScreen-Pro instead of the upstream repository.
 
 Internal (no change in behaviour; see `docs/cleanup/CHANGES.md`):
 

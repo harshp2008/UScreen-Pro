@@ -1,7 +1,7 @@
 ---
 title: "95 Universal ghost tracking (Android pen + physical drawing tablets)"
 sidebar:
-  order: 54
+  order: 56
   label: "95 Universal ghost tracking (Android pen + physical drawing "
 ---
 

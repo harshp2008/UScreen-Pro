@@ -1,7 +1,7 @@
 ---
 title: "47 Device management and real feedback"
 sidebar:
-  order: 32
+  order: 34
   label: "47 Device management and real feedback"
 ---
 

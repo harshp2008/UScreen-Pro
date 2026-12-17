@@ -1,7 +1,7 @@
 ---
 title: "51 Touch-lock setting, Identify heads-up, tablet diagnosis, no Android onboarding, scroll"
 sidebar:
-  order: 36
+  order: 38
   label: "51 Touch-lock setting, Identify heads-up, tablet diagnosis, "
 ---
 

@@ -9,13 +9,16 @@
 //! * `extra` - starting the pipeline of a second (third, ...) tablet
 //! * `profile` - applying a tablet's saved profile (stream settings) when it connects
 //! * `pipeline` - helpers to find and signal a tablet's capture pipeline (FIFO, slot, signals)
+//! * `backoff` - the doubling wait between relaunches of the tablet app
 //! * `monitor` - the adb monitor: the long-running loop that watches for tablets and drives every session's lifecycle
 
+mod backoff;
 mod extra;
 mod monitor;
 mod pipeline;
 mod profile;
 mod types;
+use backoff::*;
 use extra::*;
 pub use monitor::*;
 use pipeline::*;
@@ -34,7 +37,8 @@ use crate::display::vdisplay;
 use crate::input::{InputConfig, InputServer};
 use crate::net::adb::{
     announce_transport, app_running, auto_provision_wifi, is_fake_serial, launch_app,
-    marked_for_reopen, may_open_app, on_tablet_connected, scan_adb_devices, setup_adb_forwarding,
-    spawn_adb_tracker, teardown_adb_forwarding, update_done, DiscoveredDevice, Transport,
+    marked_for_reopen, may_open_app, on_tablet_connected, restore_forwarding, scan_adb_devices,
+    setup_adb_forwarding, spawn_adb_tracker, teardown_adb_forwarding, update_done,
+    DiscoveredDevice, Transport,
 };
 use crate::net::stream::{StreamConfig, StreamServer};

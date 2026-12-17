@@ -13,10 +13,16 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tracing::{debug, info};
 
-/// GitHub API endpoint queried for the latest release (the upstream project's repository).
-const RELEASES_API: &str = "https://api.github.com/repos/majmichu1/UScreen/releases/latest";
+/// GitHub API endpoint queried for the latest release: UScreen Pro's own repository.
+///
+/// This pointed at the upstream UScreen repository until 17 Dec 2026, so "a newer release"
+/// meant an upstream one, and since this fork is versioned 1.3.0 while upstream is still on
+/// 1.2.x, it never fired. A repository with no published release answers 404 without a
+/// `tag_name`, which reads as "nothing newer", so the check stays quiet until a release
+/// tagged above this build's version is published there.
+const RELEASES_API: &str = "https://api.github.com/repos/harshp2008/UScreen-Pro/releases/latest";
 /// Human-readable page the update notice points to.
-pub const RELEASES_PAGE: &str = "https://github.com/majmichu1/UScreen/releases/latest";
+pub const RELEASES_PAGE: &str = "https://github.com/harshp2008/UScreen-Pro/releases/latest";
 
 /// Delay before the first check, so startup is not spent waiting on the
 /// network, and the interval between checks after that.

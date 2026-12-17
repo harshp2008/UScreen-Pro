@@ -102,6 +102,9 @@ pub(crate) enum Commands {
         /// Render node to check; an explicit empty value selects a device automatically
         #[arg(long)]
         vaapi_device: Option<String>,
+        /// Check 10-bit (HEVC Main10) encoding instead, as the stream uses it with 10-bit on
+        #[arg(long)]
+        ten_bit: bool,
     },
     /// Diagnose the whole setup and report what is wrong
     Doctor {

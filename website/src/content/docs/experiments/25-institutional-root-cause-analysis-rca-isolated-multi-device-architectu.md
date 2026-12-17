@@ -1,7 +1,7 @@
 ---
 title: "25 Institutional Root-Cause Analysis (RCA) & Isolated Multi-Device Architecture"
 sidebar:
-  order: 15
+  order: 17
   label: "25 Institutional Root-Cause Analysis (RCA) & Isolated Multi-"
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "50 Target locking and UX fixes"
 sidebar:
-  order: 35
+  order: 37
   label: "50 Target locking and UX fixes"
 ---
 

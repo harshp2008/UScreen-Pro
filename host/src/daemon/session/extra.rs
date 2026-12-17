@@ -193,7 +193,7 @@ pub fn spawn_extra_session(
         input_port,
         settings_tx: settings_tx_keep,
         last_relaunch: Instant::now() - Duration::from_secs(60),
-        relaunch_wait: Duration::from_secs(5),
+        relaunch_wait: RELAUNCH_WAIT_START,
         relaunches: 0,
     })
 }

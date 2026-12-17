@@ -1,7 +1,7 @@
 ---
 title: "101 Click slop (a tap on selected text no longer starts a drag)"
 sidebar:
-  order: 60
+  order: 62
   label: "101 Click slop (a tap on selected text no longer starts a dr"
 ---
 

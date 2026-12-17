@@ -1,7 +1,7 @@
 ---
 title: "41 Final polish: layout, Add device modal, Emerald theme, app icon"
 sidebar:
-  order: 27
+  order: 29
   label: "41 Final polish: layout, Add device modal, Emerald theme, ap"
 ---
 

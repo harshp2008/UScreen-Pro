@@ -1,7 +1,7 @@
 ---
 title: "96 Fix unified ghost tracking (clicks dropped, invisible physical cursor, stuck button)"
 sidebar:
-  order: 55
+  order: 57
   label: "96 Fix unified ghost tracking (clicks dropped, invisible phy"
 ---
 

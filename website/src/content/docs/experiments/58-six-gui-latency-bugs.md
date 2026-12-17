@@ -1,7 +1,7 @@
 ---
 title: "58 Six GUI / latency bugs"
 sidebar:
-  order: 41
+  order: 43
   label: "58 Six GUI / latency bugs"
 ---
 

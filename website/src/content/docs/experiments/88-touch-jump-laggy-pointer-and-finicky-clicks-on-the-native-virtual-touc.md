@@ -1,7 +1,7 @@
 ---
 title: "88 Touch jump, laggy pointer and finicky clicks on the native virtual touchpad"
 sidebar:
-  order: 52
+  order: 54
   label: "88 Touch jump, laggy pointer and finicky clicks on the nativ"
 ---
 

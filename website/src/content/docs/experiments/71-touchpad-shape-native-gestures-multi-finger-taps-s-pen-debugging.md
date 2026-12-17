@@ -1,7 +1,7 @@
 ---
 title: "71 Touchpad shape, native gestures, multi-finger taps, S Pen debugging"
 sidebar:
-  order: 46
+  order: 48
   label: "71 Touchpad shape, native gestures, multi-finger taps, S Pen"
 ---
 

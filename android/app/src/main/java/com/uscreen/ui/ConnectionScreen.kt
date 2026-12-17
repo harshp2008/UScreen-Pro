@@ -380,7 +380,7 @@ fun UScreenMain(
                     .padding(16.dp)
             ) {
                 Column {
-                    Text("UScreen is working.", fontSize = 15.sp, color = OnSurface, fontWeight = FontWeight.Bold)
+                    Text("UScreen Pro is working.", fontSize = 15.sp, color = OnSurface, fontWeight = FontWeight.Bold)
                     Text(
                         "If it replaced a second monitor for you, a star on GitHub or a compatibility " +
                             "report helps other Linux users find it. This note appears only once.",
@@ -396,7 +396,7 @@ fun UScreenMain(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse("https://github.com/majmichu1/UScreen")
+                                            Uri.parse("https://github.com/harshp2008/UScreen-Pro")
                                         )
                                     )
                                     onDismissThanks()

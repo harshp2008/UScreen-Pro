@@ -1,7 +1,7 @@
 ---
 title: "81 Comprehensive stylus architecture research (Linux, GNOME 46 / Wayland)"
 sidebar:
-  order: 51
+  order: 53
   label: "81 Comprehensive stylus architecture research (Linux, GNOME "
 ---
 

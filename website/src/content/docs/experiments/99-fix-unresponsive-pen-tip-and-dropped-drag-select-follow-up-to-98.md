@@ -1,7 +1,7 @@
 ---
 title: "99 Fix unresponsive pen tip and dropped drag-select (follow-up to 98)"
 sidebar:
-  order: 58
+  order: 60
   label: "99 Fix unresponsive pen tip and dropped drag-select (follow-"
 ---
 

@@ -14,7 +14,7 @@ When the daemon sees a tablet whose app version differs from its own, it queues 
 
 ## Update notices
 
-Once a day the daemon asks GitHub for the latest release tag and shows a notice in the tray and in `uscreen doctor`. It never downloads or installs anything. `check_updates = false` in `config.toml` turns the request off. The address it asks is built into the daemon; as of this writing it is the upstream project's release page, not this repository's, so the notice does not track this project's releases.
+Once a day the daemon asks GitHub for the latest release tag and shows a notice in the tray and in `uscreen doctor`. It never downloads or installs anything. `check_updates = false` in `config.toml` turns the request off. The address it asks is built into the daemon: this repository's latest release (`github.com/harshp2008/UScreen-Pro/releases/latest`). Until 17 December 2026 it asked the upstream project instead (record 108). With no release published yet, GitHub answers "not found" and the notice stays quiet; it appears once a release tagged above the installed version is published.
 
 ## Sources
 

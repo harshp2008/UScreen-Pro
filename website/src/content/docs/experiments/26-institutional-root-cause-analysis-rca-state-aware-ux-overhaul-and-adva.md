@@ -1,7 +1,7 @@
 ---
 title: "26 Institutional Root-Cause Analysis (RCA), State-Aware UX Overhaul, and Advanced..."
 sidebar:
-  order: 16
+  order: 18
   label: "26 Institutional Root-Cause Analysis (RCA), State-Aware UX O"
 ---
 

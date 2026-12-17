@@ -1,7 +1,7 @@
 ---
 title: "76 Native virtual touchpad (raw fingers to libinput)"
 sidebar:
-  order: 50
+  order: 52
   label: "76 Native virtual touchpad (raw fingers to libinput)"
 ---
 

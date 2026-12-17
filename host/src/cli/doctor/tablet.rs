@@ -127,6 +127,16 @@ pub(super) async fn check_tablet(r: &mut Report, cfg: &FileConfig) {
     if let Some(out) = output_of("adb", &codec_args).await {
         let hevc = out.contains("video/hevc");
         let main10 = out.contains("Main10");
+        // The HEVC encoder of the GPU this config already uses: an Intel/AMD
+        // laptop on VAAPI was told to switch to hevc_nvenc, which it does not
+        // have. Each suggestion is test-encoded first (upstream 1.2.19 does the
+        // same), so the doctor never recommends a setting that would stop the
+        // stream from starting.
+        let hevc_enc = if cfg.encoder.contains("vaapi") {
+            "hevc_vaapi"
+        } else {
+            "hevc_nvenc"
+        };
         match (hevc, main10, cfg.encoder.contains("hevc")) {
             (_, _, true) => r.line(
                 Level::Ok,
@@ -139,14 +149,32 @@ pub(super) async fn check_tablet(r: &mut Report, cfg: &FileConfig) {
                     "tablet codec",
                     "HEVC Main10 supported in hardware",
                 );
-                r.hint(
-                    "optional: switch the encoder to hevc_nvenc for sharper text at the same \
-                     bitrate, and tick 10-bit to smooth gradients",
-                );
+                if crate::capture::encoders::works(hevc_enc).await {
+                    if crate::capture::encoders::probe_ten_bit(hevc_enc)
+                        .await
+                        .is_ok()
+                    {
+                        r.hint(&format!(
+                            "optional: switch the encoder to {} for sharper text at the same \
+                             bitrate, and tick 10-bit to smooth gradients",
+                            hevc_enc
+                        ));
+                    } else {
+                        r.hint(&format!(
+                            "optional: switch the encoder to {} for sharper text at the same bitrate",
+                            hevc_enc
+                        ));
+                    }
+                }
             }
             (true, false, false) => {
                 r.line(Level::Ok, "tablet codec", "HEVC supported (8-bit)");
-                r.hint("optional: switch the encoder to hevc_nvenc for sharper text");
+                if crate::capture::encoders::works(hevc_enc).await {
+                    r.hint(&format!(
+                        "optional: switch the encoder to {} for sharper text",
+                        hevc_enc
+                    ));
+                }
             }
             (false, _, false) => r.line(
                 Level::Ok,

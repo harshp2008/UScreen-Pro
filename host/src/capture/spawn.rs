@@ -28,13 +28,13 @@ impl CaptureManager {
         let (w, h) = self.active_mode();
         let fps = self.config.fps;
         let bitrate = self.config.bitrate;
-        let codec = Codec::from_encoder(encoder);
-        // 10-bit only makes sense on HEVC here: NVENC's H.264 encoder is
-        // 8-bit, so asking for it there would silently do nothing.
-        let ten_bit = self.config.ten_bit && codec == Codec::Hevc;
+        // 10-bit is real only on hevc_nvenc: NVENC's H.264 encoder and libx264
+        // are 8-bit, and hevc_vaapi stays on 8-bit Main (see below). Saying so
+        // here beats a setting that silently does nothing.
+        let ten_bit = crate::capture::encoders::uses_ten_bit(encoder, self.config.ten_bit);
         if self.config.ten_bit && !ten_bit {
             warn!(
-                "10-bit was asked for but {} is 8-bit only — ignoring",
+                "10-bit was asked for but {} encodes 8-bit here — ignoring",
                 encoder
             );
         }

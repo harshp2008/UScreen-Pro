@@ -1,7 +1,7 @@
 ---
 title: "103 Capturing the real scanout to see the ghost cursor (dropped)"
 sidebar:
-  order: 62
+  order: 64
   label: "103 Capturing the real scanout to see the ghost cursor (drop"
 ---
 

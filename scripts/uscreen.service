@@ -1,9 +1,9 @@
-# systemd user unit that runs the UScreen daemon with the graphical session (`uscreen --helper ... start`, stopped by `uscreen stop`).
+# systemd user unit that runs the UScreen daemon with the graphical session (`uscreen --helper ... start`, stopped by systemd's SIGTERM).
 # Owns start/stop and ordering; the installer and `make install` copy it to ~/.config/systemd/user. Does not own the daemon's settings.
 # PLATFORM(systemd): user unit; %h is systemd's home specifier
 [Unit]
 Description=UScreen - USB Second Display Server
-Documentation=https://github.com/majmichu1/UScreen
+Documentation=https://github.com/harshp2008/UScreen-Pro
 # Bound to the desktop session rather than to login: the daemon talks to the
 # compositor (to place the virtual output and to map the tablet's touch and pen
 # onto it), so starting before KWin exists would leave it retrying for nothing.
@@ -19,7 +19,12 @@ Type=simple
 # following the tablet. Without it the daemon generates an EDID at runtime for
 # whatever resolution is configured or reported.
 ExecStart=%h/.local/bin/uscreen --helper %h/.local/bin/evdi_helper start
-ExecStop=%h/.local/bin/uscreen stop
+# No ExecStop: systemd's own SIGTERM stops the daemon, which then winds down its
+# helper and ffmpeg. An ExecStop of `uscreen stop` also ran after a stop that had
+# already ended the daemon, and then stopped whatever daemon was started in the
+# meantime (a restart from the settings window). Same fix as upstream 1.2.18;
+# upstream also set KillMode=mixed, which is left out here so the helper's
+# shutdown stays exactly as it was (experiments_and_findings/108).
 # Compositor safety (experiments_and_findings/56_evdi_mutter_freeze_rca.md):
 # the daemon creates a monitor on the desktop, so it must never compete with the
 # compositor for the CPU, and must be the first thing the OOM killer takes.

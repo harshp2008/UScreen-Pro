@@ -1,7 +1,7 @@
 ---
 title: "69 Stylus profiles, touchpad gestures, haptics, warnings"
 sidebar:
-  order: 45
+  order: 47
   label: "69 Stylus profiles, touchpad gestures, haptics, warnings"
 ---
 

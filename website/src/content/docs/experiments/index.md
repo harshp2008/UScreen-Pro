@@ -45,6 +45,8 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | :--- | :--- | :--- |
 | [20](/UScreen-Pro/experiments/20-institutional-multi-device-ux-architecture-redesign-per-device-overrid/) | Institutional Multi-Device UX Architecture Redesign & Per-Device Override Engine | The multi-device UX overhaul, stream isolation engine, and per-device override system represent a major architectural leap forward for UScreen. |
 | [21](/UScreen-Pro/experiments/21-uscreen-institutional-trio-features-gui-daemon-decoupling/) | UScreen Institutional Trio Features & GUI-Daemon Decoupling | Experiment 21 successfully achieves all four research and engineering objectives. |
+| [23](/UScreen-Pro/experiments/23-institutional-connection-ux-overhaul-dynamic-edid-synthesis-and-mutter/) | Institutional Connection UX Overhaul, Dynamic EDID Synthesis, and Mutter Display Pipeline | Based on these findings, we established strict architectural rules in host/src/main.rs: 1. Strict USB Preference: If a physical USB connection is present (Transport::Usb), the daemon always binds to it. |
+| [24](/UScreen-Pro/experiments/24-gui-sidebar-alignment-in-app-apk-auto-installer-and-android-native-onb/) | GUI Sidebar Alignment, In-App APK Auto-Installer, and Android-Native Onboarding Engine | This intervention completely rectifies the architectural, visual, and operational defects: 1. The PC GUI sidebar passes the red line test with mathematical certainty ($X=10\text{ px}$ across all rows). |
 | [25](/UScreen-Pro/experiments/25-institutional-root-cause-analysis-rca-isolated-multi-device-architectu/) | Institutional Root-Cause Analysis (RCA) & Isolated Multi-Device Architecture | The refactored isolated session management architecture, physical hardware deduplication, and graceful KMS teardown protocol completely eliminate all multi-device ... |
 | [26](/UScreen-Pro/experiments/26-institutional-root-cause-analysis-rca-state-aware-ux-overhaul-and-adva/) | Institutional Root-Cause Analysis (RCA), State-Aware UX Overhaul, and Advanced... | All mandates of the engineering investigation have been achieved with academic rigor: 1. Root-Cause Analysis: The reconnection blackout, false onboarding instructions, ... |
 | [27](/UScreen-Pro/experiments/27-institutional-multi-system-debugging-input-routing-power-management-an/) | Institutional Multi-System Debugging, Input Routing, Power Management, and Diagnostics... | 1. EDID Disambiguation Eliminates Mutter Cross-Talk: Modifying host/src/edid.rs to write serial_id.to_le_bytes() into bytes 12..16 guarantees distinct monitor identities in Mutter DisplayConfig (0x00000001 vs 0x00000002). |
@@ -113,6 +115,15 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [101](/UScreen-Pro/experiments/101-click-slop-a-tap-on-selected-text-no-longer-starts-a-drag/) | Click slop (a tap on selected text no longer starts a drag) | not recorded |
 | [102](/UScreen-Pro/experiments/102-codebase-cleanup-the-desktop-layer-and-the-pen-s-long-press-menu/) | Codebase cleanup, the desktop layer, and the pen's long-press menu | not recorded |
 | [103](/UScreen-Pro/experiments/103-capturing-the-real-scanout-to-see-the-ghost-cursor-dropped/) | Capturing the real scanout to see the ghost cursor (dropped) | do not use kmsgrab for checks. It needs root, does not give a readable picture on this GPU, |
+
+## Records 104 onward: screenshots, settings, cleanup and the upstream sync
+
+| ID | Experiment | Verdict |
+| :--- | :--- | :--- |
+| [104](/UScreen-Pro/experiments/104-full-desktop-screenshots-take-10-s-while-a-virtual-display-is-connecte/) | Full-desktop screenshots take 10 s while a virtual display is connected | not recorded |
+| [105](/UScreen-Pro/experiments/105-settings-overhaul-desktop-app-and-tablet-app/) | Settings overhaul (desktop app and tablet app) | not recorded |
+| [106](/UScreen-Pro/experiments/106-codebase-cleanup-platform-audit-and-display-dispatcher/) | Codebase cleanup, platform audit and display dispatcher | * Split only along a seam that can be checked. |
+| [108](/UScreen-Pro/experiments/108-porting-upstream-uscreen-fixes-up-to-1-2-20-and-making-the-app-point-a/) | Porting upstream UScreen fixes up to 1.2.20, and making the app point at UScreen Pro | Five upstream fixes were ported and every update check and link now points at UScreen Pro, with all 224 tests passing; it still has to be installed and measured on the tablet. |
 
 ## Sources
 

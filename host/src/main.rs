@@ -86,7 +86,8 @@ async fn main() -> Result<()> {
         Some(Commands::CheckEncoder {
             encoder,
             vaapi_device,
-        }) => cli::commands::check_encoder(encoder, vaapi_device.as_deref()).await?,
+            ten_bit,
+        }) => cli::commands::check_encoder(encoder, vaapi_device.as_deref(), *ten_bit).await?,
         Some(Commands::Doctor { .. }) => cli::doctor::run().await?,
         Some(Commands::TabletRules { vid, pid, hide }) => {
             let ids = match (vid.as_deref(), pid.as_deref()) {

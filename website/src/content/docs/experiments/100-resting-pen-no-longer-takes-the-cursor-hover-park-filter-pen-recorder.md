@@ -1,7 +1,7 @@
 ---
 title: "100 Resting pen no longer takes the cursor (hover park filter) + pen recorder"
 sidebar:
-  order: 59
+  order: 61
   label: "100 Resting pen no longer takes the cursor (hover park filte"
 ---
 

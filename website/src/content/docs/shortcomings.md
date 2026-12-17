@@ -20,9 +20,9 @@ GNOME Shell on Wayland loads a new or changed extension only at login. The insta
 
 `metadata.json` lists GNOME Shell 42 to 47, but the extension is written as an ES module, the format of GNOME 45 and later. Versions 42 to 44 cannot load it. The table in `compat/versions.js` marks them `unloadable`; the list in `metadata.json` was not changed.
 
-### The update notice follows the upstream project
+### The update notice waits for a first release
 
-The daily update check asks the release page of the project this one continues, not this repository's.
+Since 17 December 2026 the daily update check asks this repository's release page (it used to ask the upstream project's, record 108). The repository has no published release yet, so the notice stays silent until one tagged above the installed version (1.3.0) is published.
 
 ### A resting real pen may not park
 

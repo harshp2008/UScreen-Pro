@@ -8,7 +8,12 @@ PartOf=graphical-session.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/uscreen start
-ExecStop=/usr/bin/uscreen stop
+# No ExecStop: systemd's own SIGTERM stops the daemon, which then winds down its
+# helper and ffmpeg. An ExecStop of `uscreen stop` also ran after a stop that had
+# already ended the daemon, and then stopped whatever daemon was started in the
+# meantime (a restart from the settings window). Same fix as upstream 1.2.18;
+# upstream also set KillMode=mixed, which is left out here so the helper's
+# shutdown stays exactly as it was (experiments_and_findings/108).
 # Compositor safety (experiments_and_findings/56_evdi_mutter_freeze_rca.md):
 # the daemon creates a monitor on the desktop, so it must never compete with the
 # compositor for the CPU, and must be the first thing the OOM killer takes.

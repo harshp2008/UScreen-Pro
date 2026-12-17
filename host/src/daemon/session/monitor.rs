@@ -34,9 +34,7 @@ pub async fn adb_monitor(
     let mut slot_0_transport: Transport = Transport::Usb;
     let mut slot_0_last_relaunch = Instant::now() - Duration::from_secs(60);
     let mut slot_0_relaunches: u32 = 0;
-    let mut slot_0_relaunch_wait = Duration::from_secs(5);
-    /// Upper bound of the doubling wait between relaunches of the tablet app (10 minutes).
-    const RELAUNCH_WAIT_MAX: Duration = Duration::from_secs(600);
+    let mut slot_0_relaunch_wait = RELAUNCH_WAIT_START;
 
     let mut polls_since_check: u32 = 0;
     /// The app on the tablet is checked every this many polls.
@@ -284,7 +282,7 @@ pub async fn adb_monitor(
                 slot_0_active_serial = dev.serial.clone();
                 slot_0_transport = dev.transport;
                 slot_0_relaunches = 0;
-                slot_0_relaunch_wait = Duration::from_secs(5);
+                slot_0_relaunch_wait = RELAUNCH_WAIT_START;
             } else if extra.max_tablets > 1 {
                 let used: Vec<u32> = extras.values().map(|s| s.instance).collect();
                 let Some(instance) = (1..extra.max_tablets).find(|i| !used.contains(i)) else {
@@ -638,18 +636,30 @@ pub async fn adb_monitor(
                     }
                 }
 
+                // Port forwarding watchdog: an adb server that was killed or restarted takes the
+                // `adb reverse` tunnels with it while the tablet stays attached, and nothing above
+                // notices. Put them back (cheap no-op when they are there). Ported from upstream 1.2.16.
+                if !slot_0_active_serial.is_empty() && !is_fake_serial(&slot_0_active_serial) && !paused_serials.contains(&slot_0_active_serial) {
+                    restore_forwarding(&slot_0_active_serial, video_port, input_port).await;
+                }
+                for sess in extras.values() {
+                    if !is_fake_serial(&sess.active_serial) && !paused_serials.contains(&sess.active_serial) {
+                        restore_forwarding(&sess.active_serial, sess.video_port, sess.input_port).await;
+                    }
+                }
+
                 // App Running Watchdog for Slot 0
                 if !slot_0_active_serial.is_empty() && !is_fake_serial(&slot_0_active_serial) && !paused_serials.contains(&slot_0_active_serial) && may_open_app(&slot_0_active_serial).await {
                     match app_running(&slot_0_active_serial).await {
                         Some(true) => {
-                            slot_0_relaunch_wait = Duration::from_secs(5);
+                            slot_0_relaunch_wait = wait_after_seen_running(slot_0_relaunch_wait, slot_0_last_relaunch.elapsed());
                         }
                         Some(false) if slot_0_last_relaunch.elapsed() >= slot_0_relaunch_wait => {
                             slot_0_last_relaunch = Instant::now();
                             info!("UScreen app not running on Slot 1 ({}) — re-verifying port forwarding and launching it", slot_0_active_serial);
                             let _ = setup_adb_forwarding(&slot_0_active_serial, video_port, input_port).await;
                             launch_app(&slot_0_active_serial, token.as_deref(), video_port, input_port).await;
-                            slot_0_relaunch_wait = (slot_0_relaunch_wait * 2).min(RELAUNCH_WAIT_MAX);
+                            slot_0_relaunch_wait = next_wait(slot_0_relaunch_wait);
                         }
                         _ => {}
                     }
@@ -661,14 +671,14 @@ pub async fn adb_monitor(
                         if is_fake_serial(&sess.active_serial) || paused_serials.contains(&sess.active_serial) || !may_open_app(&sess.active_serial).await { continue; }
                         match app_running(&sess.active_serial).await {
                             Some(true) => {
-                                sess.relaunch_wait = Duration::from_secs(5);
+                                sess.relaunch_wait = wait_after_seen_running(sess.relaunch_wait, sess.last_relaunch.elapsed());
                             }
                             Some(false) if sess.last_relaunch.elapsed() >= sess.relaunch_wait => {
                                 sess.last_relaunch = Instant::now();
                                 info!("UScreen app not running on Slot {} ({}) — re-verifying port forwarding and launching it", sess.instance + 1, sess.active_serial);
                                 let _ = setup_adb_forwarding(&sess.active_serial, sess.video_port, sess.input_port).await;
                                 launch_app(&sess.active_serial, token.as_deref(), sess.video_port, sess.input_port).await;
-                                sess.relaunch_wait = (sess.relaunch_wait * 2).min(RELAUNCH_WAIT_MAX);
+                                sess.relaunch_wait = next_wait(sess.relaunch_wait);
                             }
                             _ => {}
                         }
@@ -699,10 +709,10 @@ pub async fn adb_monitor(
                     if slot_0_relaunches == 3 {
                         warn!("A client keeps connecting without a valid token. Update the UScreen app on the device (1.1.0 or newer).");
                     }
-                    info!("Delivering session token to Slot 1 app (attempt {}, next in {:?})", slot_0_relaunches, slot_0_relaunch_wait.min(RELAUNCH_WAIT_MAX));
+                    info!("Delivering session token to Slot 1 app (attempt {}, next in {:?})", slot_0_relaunches, slot_0_relaunch_wait);
                     let _ = setup_adb_forwarding(&slot_0_active_serial, video_port, input_port).await;
                     launch_app(&slot_0_active_serial, token.as_deref(), video_port, input_port).await;
-                    slot_0_relaunch_wait = (slot_0_relaunch_wait * 2).min(RELAUNCH_WAIT_MAX);
+                    slot_0_relaunch_wait = next_wait(slot_0_relaunch_wait);
                 }
             }
             _ = extra_relaunch => {
@@ -714,7 +724,7 @@ pub async fn adb_monitor(
                         info!("Delivering session token to Slot {} app ({})", sess.instance + 1, sess.active_serial);
                         let _ = setup_adb_forwarding(&sess.active_serial, sess.video_port, sess.input_port).await;
                         launch_app(&sess.active_serial, token.as_deref(), sess.video_port, sess.input_port).await;
-                        sess.relaunch_wait = (sess.relaunch_wait * 2).min(RELAUNCH_WAIT_MAX);
+                        sess.relaunch_wait = next_wait(sess.relaunch_wait);
                     }
                 }
             }
