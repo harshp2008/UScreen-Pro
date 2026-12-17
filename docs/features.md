@@ -168,7 +168,7 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **`uscreen check-encoder`** | Tells whether an encoder can really encode a frame | `capture/encoders.rs` | run |
 | **Atomic config writes** | A crash mid-write cannot leave a truncated file | `config/` | inherited |
 | **One daemon** | PID and socket handling stop two daemons fighting for the capture device | `config/handler.rs` | run |
-| **Tray icon** | State line, a Graphics tablet mode switch (acts on the connected tablet), Show Settings, Stop, and an update notice; the window survives "Stop Daemon" | `daemon/tray.rs` | run |
+| **Tray icon** | State line, the three modes (Screen, Touchpad, Graphics tablet) as radio items, a Pen submenu (Pen, Mouse, Dynamic) in graphics tablet mode, Show Settings, Stop, and an update notice; a choice acts on the connected tablet; the window survives "Stop Daemon" | `daemon/tray.rs` | run |
 
 ## 12. Desktop integration
 
@@ -230,3 +230,34 @@ waiting for the next tick of the frame clock, with a floor of 85 % of a frame pe
 writes so frames never bunch up (`USCREEN_WRITE_ON_FRESH=0` turns this off). The tablet's real
 display refresh rates are read from Android (`dumpsys display`) on first connect, saved as
 `max_refresh_hz` in its profile, and the frame rate is capped to that.
+
+## The tray menu (experiment 107, round 6)
+
+The tray menu lists the three modes as radio items, so the ticked one is the mode the tablet is in:
+
+```text
+Tablet connected
+-----------------
+(•) Screen
+( ) Touchpad
+( ) Graphics tablet
+    Pen: Dynamic  >   Pen / Mouse / Dynamic   (only in graphics tablet mode)
+-----------------
+Show Settings
+Stop Daemon (Quit)
+```
+
+- The pen submenu appears only in graphics tablet mode, because its three styles only matter there,
+  and its label carries the current style ("Pen: Mouse") so it reads without opening it. Dynamic is
+  greyed out where it cannot work (anywhere but GNOME on Wayland).
+- The names are the settings window's own: Pen is `tablet`, Mouse is `mouse`, Dynamic is `auto`.
+- A choice is saved where the old switch saved it: on the connected tablet's own profile when it has
+  its own value for that setting, on the global default otherwise (no tablet, or one that follows the
+  default). The ticks follow the daemon's live options, so they never show a mode it did not enter.
+- The first line only says whether a tablet is connected. The tooltip adds the mode, for example
+  "Graphics tablet, Pen: Dynamic".
+
+Before 17 December 2026 the menu had one checkbox, "Graphics tablet mode (pen only, no second
+screen)", which could neither show nor choose Touchpad, and a 45-character state line. To go back,
+revert commit `006d567` ("exp 107 round 6: tray lists the three modes and the pen style").
+

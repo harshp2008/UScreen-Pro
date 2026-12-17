@@ -32,6 +32,14 @@ Dynamic mode has a state machine for each stroke: a small zone around the first 
 
 A press held still opens a small menu at the pen: Cut, Copy, Paste, Select all and Undo, offered only where they make sense (a selection or clipboard text, and not in a window's title strip or on the desktop). On GNOME the extension draws it inside the Shell, so it is not a window and does not change focus. Where it cannot, the daemon shows a small GTK window (`uscreen-menu`) at the pointer, placed with the `spawn-at` tool, and hands focus back. The menu is a setting (`pen_menu`) with its own hold time and style (text or icons).
 
+## Choosing a mode from the tray
+
+The tray menu has the three modes as radio items: **Screen** (Extended Display), **Touchpad** and
+**Graphics tablet** (Stylus). In graphics tablet mode a **Pen** submenu offers the three pen styles,
+with the settings window's names: **Pen** (`tablet`), **Mouse** (`mouse`) and **Dynamic** (`auto`,
+greyed out outside GNOME on Wayland). A choice changes the connected tablet's own setting when it
+has one, and the global default otherwise, so it can be made before a tablet is plugged in.
+
 ## Settings and who wins
 
 The desktop app and the tablet app both edit `config.toml`, and both a global value and a per-device value can exist. The newest change wins: a global change clears the per-device override of that setting, and a device change sets it for that device only. The desktop window re-reads the file every 1.5 seconds and merges what the tablet changed, without losing what you are editing and have not saved. See [Settings and protocol](/UScreen-Pro/settings-and-protocol/).
@@ -42,3 +50,4 @@ The desktop app and the tablet app both edit `config.toml`, and both a global va
 - `host/src/input/ghost/` (`auto.rs`, `route.rs`), `host/src/input/stillness.rs`, `host/src/input/menu/`
 - `android/app/src/main/java/com/uscreen/HostLink.kt` (the mode and style names), `TouchpadEngine.kt`, `TapToClick.kt`, `PalmFilter.kt`
 - `extensions/uscreen-app-lock/lib/penMenu.js`
+- `host/src/daemon/tray.rs` (the tray menu), `host/src/daemon/mod.rs` (where a tray choice is saved)

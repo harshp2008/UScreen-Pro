@@ -59,6 +59,27 @@ Flameshot's GUI is slow to open, or `gnome-screenshot` takes ages, while a table
 
 The compositor-safety guard starts in safe mode after a start that did not end cleanly. Run `uscreen reset-guard`, then restart the daemon.
 
+## The daemon does not start: `status=203/EXEC`
+
+`systemctl --user status uscreen` showing `status=203/EXEC` means systemd could not find the program
+it was told to run. The usual cause is a drop-in, `~/.config/systemd/user/uscreen.service.d/override.conf`,
+whose `ExecStart=` points at a build in a source folder (`target/release/uscreen`) that was cleaned or
+moved. Look at the unit as systemd sees it:
+
+```sh
+systemctl --user cat uscreen.service
+```
+
+Remove the stale drop-in (or fix the path in it), then reload and start:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user restart uscreen.service
+```
+
+The unit itself runs `~/.local/bin/uscreen --helper ~/.local/bin/evdi_helper start`, which is what
+`make update` and the installer put in place.
+
 ## FAQ
 
 **Does it need Wi-Fi or USB tethering?** No. A data cable with USB debugging is enough; Wi-Fi is optional.

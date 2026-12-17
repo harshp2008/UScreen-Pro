@@ -720,6 +720,68 @@ his `~/.local/bin` binaries and installed APK were not touched.
   backups: `~/.local/share/uscreen-backups/config-before-zc2-1616.toml`,
   `config-before-tune-1634.toml`.
 
+## Round 6: tray with three modes, documentation, install (17 Dec 2026, 17:00–17:40 IST)
+
+Harsh's ask (17:00 IST), in short: the tray's setting names are too long and it does not show all
+the modes; there are three modes (touchpad, screen, graphics tablet), and graphics tablet mode has
+three pen styles underneath (pen, mouse, dynamic); keep the menu short, a long name may take two
+lines. Then document everything from the session everywhere the docs live, then install for real and
+restart the daemon, which was off.
+
+### Tray design (commit `006d567`)
+
+```text
+Tablet connected
+(•) Screen
+( ) Touchpad
+( ) Graphics tablet
+    Pen: Mouse  >   Pen / Mouse / Dynamic     (only in graphics tablet mode)
+Show Settings
+Stop Daemon (Quit)
+```
+
+Choices made, each with how to undo it:
+
+| Choice | Why | Undo |
+| :-- | :-- | :-- |
+| Three modes as one radio group | Shows which mode is on and offers Touchpad, which the old checkbox could not | revert `006d567` |
+| Pen styles in a submenu, shown only in graphics tablet mode | They only matter there; keeps the menu at 7 lines in the other modes | in `tray.rs`, set the `SubMenu`'s `visible` to `true` |
+| Submenu label "Pen: <style>" | Reads the current style without opening the submenu | `tray.rs`, `label` of the `SubMenu` |
+| Names Pen / Mouse / Dynamic | Same names as the settings window (`STYLUS_STYLES` in `options.ts`) | `PEN_STYLES` in `tray.rs` |
+| Dynamic greyed out off GNOME Wayland | It cannot work there and acts as Mouse | `enabled` in the pen `RadioGroup` |
+| State line "Tablet connected" / "No tablet connected" | The mode is already the ticked radio item; the old line ran to 45 characters | `state_line()` |
+| Tooltip "Graphics tablet, Pen: Dynamic" | The mode at a glance on hover | `mode_line()` |
+| Saved on the tablet's own profile when it has its own value, the global default otherwise | Same rule as the round 5 fix of the old switch, now for both mode and pen style | `daemon/mod.rs`, the `TrayRequest` handler |
+| Settings window left as is | It already has the three modes as one segmented control and shows only the active mode's settings | — |
+
+No label needed two lines: the longest is "Graphics tablet" (15 characters).
+
+### Verified (test unit `uscreen-zc4`, build `build-zc4`, 17:07–17:09 IST)
+
+Read over D-Bus (`com.canonical.dbusmenu.GetLayout`) and clicked with `Event ... clicked`:
+
+1. Start: Screen ticked, the Pen submenu hidden, "Tablet connected".
+2. Graphics tablet: ticked, submenu shown as "Pen: Mouse"; config: the tablet's own
+   `input_mode = "stylus"`; log "Tray: tablet ... switched to Stylus (its own saved mode)".
+3. Dynamic: submenu "Pen: Dynamic"; config `stylus_style = "auto"` on the tablet's profile.
+4. Touchpad: ticked, submenu hidden again.
+5. Back to Mouse and Screen: config back to `display` / `mouse` (as before the test, from the backup
+   `config-before-tray-1710.toml`); stream back at 89 frames a second, pen and touch remapped to
+   DVI-I-1, zero-copy and send-on-fresh in the log.
+
+`cargo test -p uscreen`: 241 passed, 0 failed, 2 ignored (one new test, `menu_names_are_short`, and
+`the_tray_sets_the_global_mode` replacing the old Stylus-toggle test). Release build clean.
+
+### Documentation added in this round
+
+- Record 107 (this file) and its site page, regenerated with `node scripts/convert-experiments.mjs`.
+- `CHANGELOG.md`, Unreleased: the user-visible changes of rounds 2 to 6.
+- `docs/features.md`: the tray row and a tray section (rounds 5 sections were added earlier).
+- Site: `concepts.md` (choosing a mode from the tray), `commands/tune.md` (new) and the command
+  index, `update.md` (`make update`), `troubleshooting.md` (`status=203/EXEC`).
+- The site is published at https://harshp2008.github.io/UScreen-Pro/ by the Docs workflow on a push
+  to `main` only. Nothing was pushed, so the online copy does not have these pages yet.
+
 ## Today's full chain (17 Dec 2026)
 
 1. **Shell freezes (00:30–01:40 IST).** gnome-shell had grown to 2.1 GB in 4.5 days. Cause found in
