@@ -1,7 +1,7 @@
 ---
 title: "108 Porting upstream UScreen fixes up to 1.2.20, and making the app point at UScreen Pro"
 sidebar:
-  order: 68
+  order: 69
   label: "108 Porting upstream UScreen fixes up to 1.2.20, and making "
 ---
 
