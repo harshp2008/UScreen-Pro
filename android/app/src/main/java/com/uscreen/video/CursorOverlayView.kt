@@ -19,8 +19,12 @@ import android.view.View
 interface CursorSink {
     /** The pointer looks like [bitmap] now (hot spot in host pixels), or is hidden when [bitmap] is null. */
     fun onCursorShape(bitmap: Bitmap?, hotX: Int, hotY: Int)
-    /** The cursor's top-left corner is at ([x], [y]) on a host output of [modeW] x [modeH] pixels. */
-    fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int)
+    /**
+     * The cursor's top-left corner is at ([x], [y]) on a host output of [modeW] x [modeH] pixels.
+     * [hostUs] is when the computer saw the move, in microseconds of its own clock, or -1 when the
+     * computer side is too old to say.
+     */
+    fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int, hostUs: Long)
     /** Nothing reports the pointer any more (the socket closed): draw nothing. */
     fun onCursorGone()
 }
@@ -71,7 +75,7 @@ class CursorOverlayView(context: Context) : View(context), CursorSink {
         postInvalidateOnAnimation()
     }
 
-    override fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int) {
+    override fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int, hostUs: Long) {
         this.x = x
         this.y = y
         this.modeW = modeW

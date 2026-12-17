@@ -1,5 +1,5 @@
 /*
- * Tablet-drawn cursor on its own compositor layer (experiment 107, second step).
+ * Tablet-drawn cursor on its own compositor layer (experiment 107, second and third steps).
  */
 package com.uscreen.video
 
@@ -9,26 +9,33 @@ import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
+import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceControl
 import android.view.View
 import androidx.annotation.RequiresApi
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * Draws the computer's pointer on a small layer of its own, placed straight above the app's window
  * by the system compositor, and moves it by changing the layer's position only.
  *
- * Why: drawn as part of the app's window ([CursorOverlayView]), every move made the app redraw a
- * full-screen window, which took about 33 ms from the start of a frame to the screen on the
- * SM-X616B (experiment 107, 17 Dec), plus the wait for that frame. Moving a layer skips the app's
- * drawing entirely: the position goes to the compositor in a transaction, which it applies at its
- * next refresh (11 ms at 90 Hz).
+ * Why a layer: drawn as part of the app's window ([CursorOverlayView]), every move made the app
+ * redraw a full-screen window, which took about 33 ms from the start of a frame to the screen on
+ * the SM-X616B (experiment 107, 17 Dec), at about 30 redraws a second. Moving a layer skips the
+ * app's drawing: the compositor shows it on a hardware overlay plane.
+ *
+ * Why at every refresh: the computer sends about 60 moves a second, unevenly spaced by the
+ * network; the screen refreshes 90 times a second. Placing each move as it came made fast motion
+ * hop. Now moves only feed [motion], and a frame callback on the screen's refresh places
+ * the layer where [CursorMotion] says the pointer is when that frame shows. With [SMOOTH] off,
+ * each move is placed as it arrives, as in the second step.
  *
  * The cursor picture is drawn into the layer once per shape. Calls come from the input socket's
- * thread; the layer is set up and torn down from the UI thread; [lock] keeps the two apart.
+ * thread, frames from the shared cursor-vsync thread; the layer is set up and torn down from the UI thread;
+ * [lock] keeps them apart.
  *
  * [view] is the video view; the pointer is placed relative to it, scaled from host pixels to its
  * size, as [CursorOverlayView] did.
@@ -49,25 +56,23 @@ class CursorLayer(private val view: View) : CursorSink {
     private var bitmap: Bitmap? = null
     private var hotX = 0
     private var hotY = 0
-    private var x = 0
-    private var y = 0
     private var modeW = 0
     private var modeH = 0
     private var hasPos = false
     private var shown = false
-    /** Where the pointer is drawn: [x], [y] or a little ahead of them ([predictor]). */
+    /** Where the pointer is drawn now, host pixels. */
     private var drawX = 0
     private var drawY = 0
-    private val predictor = CursorPredictor()
-    /** Counts moves, so a settle that a newer move overtook does nothing. */
-    private var moveSeq = 0L
-    private val settler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "cursor-settle").apply { isDaemon = true } }
+
+    private val motion = CursorMotion()
+    /** A frame callback is posted and will run: no need to post another. */
+    private var framePending = false
+    private val frameCallback = Choreographer.FrameCallback { onFrame(it) }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
     private val loc = IntArray(2)
-
-    private val stats = LatencyStats()
+    private val stats = MotionStats()
 
     /**
      * Use the window that holds [view] from now on. UI thread; safe to call again. The layer itself
@@ -82,9 +87,9 @@ class CursorLayer(private val view: View) : CursorSink {
             if (r !== root) {
                 releaseLocked()
                 root = r
-                Log.i(TAG, "Cursor layer has a window")
+                Log.i(TAG, "Cursor layer has a window (smooth motion ${if (SMOOTH) "on" else "off"})")
             }
-            updateLocked(0L)
+            updateLocked()
         }
     }
 
@@ -141,38 +146,32 @@ class CursorLayer(private val view: View) : CursorSink {
             this.bitmap = bitmap
             this.hotX = hotX
             this.hotY = hotY
-            updateLocked(0L)
+            updateLocked()
         }
     }
 
-    override fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int) {
-        val received = System.nanoTime()
+    override fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int, hostUs: Long) {
+        val arrival = System.nanoTime()
         synchronized(lock) {
-            this.x = x
-            this.y = y
             this.modeW = modeW
             this.modeH = modeH
             hasPos = true
-            val at = if (PREDICT) predictor.onMove(x, y, received) else CursorPredictor.Point(x, y)
-            drawX = at.x
-            drawY = at.y
-            val seq = ++moveSeq
-            updateLocked(received)
-            if (PREDICT && (at.x != x || at.y != y)) {
-                settler.schedule({ settle(seq) }, SETTLE_MS, TimeUnit.MILLISECONDS)
+            stats.move(arrival, hostUs)
+            if (!SMOOTH) {
+                drawX = x
+                drawY = y
+                updateLocked()
+                return
             }
-        }
-    }
-
-    /** No move came for [SETTLE_MS] after move [seq]: put the cursor exactly where the computer has it. */
-    private fun settle(seq: Long) {
-        synchronized(lock) {
-            if (seq != moveSeq) return
-            val at = predictor.settle()
-            if (at.x == drawX && at.y == drawY) return
-            drawX = at.x
-            drawY = at.y
-            updateLocked(0L)
+            val first = motion.at(arrival) == null
+            motion.add(x, y, if (hostUs >= 0) hostUs * 1000 else -1, arrival)
+            if (first || !shown) {
+                // Nothing on screen yet: show it now rather than at the next refresh.
+                drawX = x
+                drawY = y
+                updateLocked()
+            }
+            requestFrameLocked()
         }
     }
 
@@ -180,17 +179,44 @@ class CursorLayer(private val view: View) : CursorSink {
         synchronized(lock) {
             bitmap = null
             hasPos = false
-            predictor.reset()
-            moveSeq++
-            updateLocked(0L)
+            motion.reset()
+            updateLocked()
         }
     }
 
-    /**
-     * Bring the layer in line with the state: hidden, or showing the right picture at the right
-     * spot. [received] is when the move that caused this arrived, for the latency log (0: not a move).
-     */
-    private fun updateLocked(received: Long) {
+    private fun requestFrameLocked() {
+        if (framePending) return
+        framePending = true
+        vsyncHandler.post {
+            val c = choreographer
+            if (c == null) {
+                synchronized(lock) { framePending = false }
+            } else {
+                c.postFrameCallback(frameCallback)
+            }
+        }
+    }
+
+    /** One screen refresh: place the pointer for it, and ask for the next while it moves. */
+    private fun onFrame(frameNs: Long) {
+        synchronized(lock) {
+            framePending = false
+            val f = motion.at(frameNs) ?: return
+            stats.frame(frameNs, f.x != drawX || f.y != drawY)
+            if (f.x != drawX || f.y != drawY) {
+                drawX = f.x
+                drawY = f.y
+                updateLocked()
+            }
+            if (f.moving) {
+                framePending = true
+                choreographer?.postFrameCallback(frameCallback)
+            }
+        }
+    }
+
+    /** Bring the layer in line with the state: hidden, or showing the right picture at the right spot. */
+    private fun updateLocked() {
         val bmp = bitmap
         val vw = view.width
         val vh = view.height
@@ -217,7 +243,6 @@ class CursorLayer(private val view: View) : CursorSink {
             t.setVisibility(layer, true)
             shown = true
         }
-        if (received != 0L) stats.track(t, received)
         t.apply()
     }
 
@@ -244,77 +269,66 @@ class CursorLayer(private val view: View) : CursorSink {
     }
 
     /**
-     * Measures, on the tablet, how long a cursor move takes from arriving on the socket to the
-     * compositor applying it (latch) and, where the system gives one, to the screen (present
-     * fence). A transaction that only moves a layer may come back with no present fence; then
-     * latch plus one refresh is the time to the screen. Logs every 5 seconds under the tag
-     * CursorLayer: `adb logcat -s CursorLayer`. Android 14 and later only.
+     * Logs every 5 seconds, under the tag CursorLayer (`adb logcat -s CursorLayer`), how often moves
+     * came and how evenly, by the tablet's clock and by the computer's, and how many refreshes moved
+     * the pointer. Called under [lock].
      */
-    private class LatencyStats {
-        private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "cursor-latency").apply { isDaemon = true } }
-        private val latch = ArrayList<Long>()
-        private val present = ArrayList<Long>()
-        /** Move arrival to the compositor's "transaction completed" callback reaching the app. */
-        private val done = ArrayList<Long>()
-        private var lastRaw = ""
-        private var callbacks = 0
-        private var noFence = 0
+    private class MotionStats {
+        private val arrivalGaps = ArrayList<Long>()
+        private val hostGaps = ArrayList<Long>()
+        private var lastArrival = 0L
+        private var lastHostUs = -1L
+        private var frames = 0
+        private var framesMoved = 0
         private var windowStart = 0L
 
-        fun track(t: SurfaceControl.Transaction, received: Long) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-            t.addTransactionCompletedListener(exec) { st ->
-                val arrived = System.nanoTime()
-                try {
-                    callbacks++
-                    done.add(arrived - received)
-                    val l = st.latchTimeNanos
-                    lastRaw = "received=$received latch=$l arrived=$arrived"
-                    if (l > received) latch.add(l - received)
-                    val fence = st.presentFence
-                    try {
-                        if (fence.isValid && fence.await(java.time.Duration.ofMillis(200))) {
-                            val p = fence.signalTime
-                            if (p > received) present.add(p - received) else noFence++
-                        } else {
-                            noFence++
-                        }
-                    } finally {
-                        fence.close()
-                    }
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Latency sample failed: $e")
-                }
-                report()
-            }
+        fun move(arrival: Long, hostUs: Long) {
+            if (lastArrival != 0L) arrivalGaps.add(arrival - lastArrival)
+            if (hostUs >= 0 && lastHostUs >= 0) hostGaps.add((hostUs - lastHostUs) * 1000)
+            lastArrival = arrival
+            lastHostUs = hostUs
+            report(arrival)
+        }
+
+        fun frame(frameNs: Long, moved: Boolean) {
+            frames++
+            if (moved) framesMoved++
+            report(frameNs)
         }
 
         private fun pct(xs: ArrayList<Long>): String {
             if (xs.isEmpty()) return "none"
             xs.sort()
-            return "p50 %.1f ms, p90 %.1f ms, max %.1f ms".format(xs[xs.size / 2] / 1e6, xs[(xs.size * 9) / 10] / 1e6, xs.last() / 1e6)
+            return "p10 %.1f, p50 %.1f, p90 %.1f, max %.1f ms".format(
+                xs[xs.size / 10] / 1e6, xs[xs.size / 2] / 1e6, xs[(xs.size * 9) / 10] / 1e6, xs.last() / 1e6,
+            )
         }
 
-        /** Runs on [exec] only. */
-        private fun report() {
-            val now = System.nanoTime()
+        private fun report(now: Long) {
             if (windowStart == 0L) windowStart = now
-            if (now - windowStart < TimeUnit.SECONDS.toNanos(5)) return
-            Log.i(TAG, "moves $callbacks: to completed callback ${pct(done)}; to latch ${pct(latch)}; to screen ${pct(present)} (no fence $noFence) [$lastRaw]")
-            done.clear()
-            latch.clear()
-            present.clear()
-            callbacks = 0
-            noFence = 0
+            if (now - windowStart < 5_000_000_000L) return
+            if (arrivalGaps.size > 10) {
+                Log.i(TAG, "moves ${arrivalGaps.size + 1}: gap on arrival ${pct(arrivalGaps)}; " +
+                    "gap on the computer ${pct(hostGaps)}; refreshes $frames, moved the pointer $framesMoved")
+            }
+            arrivalGaps.clear()
+            hostGaps.clear()
+            frames = 0
+            framesMoved = 0
             windowStart = now
         }
     }
 
     companion object {
         private const val TAG = "CursorLayer"
-        /** Draw the pointer a little ahead of the last move ([CursorPredictor]). */
-        private const val PREDICT = true
-        /** With no move for this long, the pointer has stopped: drop the guess. About two moves. */
-        private const val SETTLE_MS = 34L
+        /** Place the pointer at every screen refresh from [CursorMotion]; off: at each move. */
+        private const val SMOOTH = true
+
+        /** One thread for screen-refresh callbacks, shared by every cursor layer the app makes. */
+        private val vsyncHandler: Handler by lazy {
+            val thread = HandlerThread("cursor-vsync").apply { start() }
+            Handler(thread.looper).also { h -> h.post { choreographer = Choreographer.getInstance() } }
+        }
+        @Volatile private var choreographer: Choreographer? = null
     }
 }

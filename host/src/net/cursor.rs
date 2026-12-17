@@ -31,6 +31,16 @@ pub struct CursorPos {
     pub mode_h: u32,
     /// Bumped on every move, so two moves to the same pixel still count as a change.
     pub seq: u64,
+    /// When the helper reported the move, in microseconds of this process's monotonic clock.
+    /// The tablet times the pointer's speed by it, so the network's uneven delays don't show as
+    /// uneven motion (experiment 107).
+    pub t_us: u64,
+}
+
+/// Microseconds since this process first asked, on the monotonic clock.
+pub fn now_us() -> u64 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64
 }
 
 /// The pointer's picture and whether it is shown on this output.
@@ -169,6 +179,7 @@ pub fn handle_helper_line(instance: u32, line: &str, cache: &mut ShapeCache) -> 
                 p.mode_w = mode_w;
                 p.mode_h = mode_h;
                 p.seq += 1;
+                p.t_us = now_us();
             })
         }),
         Some(CursorLine::Hidden) => hide(instance),
@@ -230,7 +241,7 @@ pub fn shape_json(shape: &CursorShape, sent_ids: &mut Vec<u32>) -> String {
 
 /// The `cursor` message for `pos`.
 pub fn pos_json(pos: &CursorPos) -> String {
-    json!({"type": "cursor", "x": pos.x, "y": pos.y, "mw": pos.mode_w, "mh": pos.mode_h}).to_string()
+    json!({"type": "cursor", "x": pos.x, "y": pos.y, "mw": pos.mode_w, "mh": pos.mode_h, "t": pos.t_us}).to_string()
 }
 
 #[cfg(test)]
@@ -305,6 +316,9 @@ mod tests {
         handle_helper_line(instance, "CURSOR_MOVE 10 20 2560 1600", &mut cache);
         let p = *rx.borrow();
         assert_eq!((p.x, p.y, p.mode_w, p.mode_h, p.seq), (10, 20, 2560, 1600, 2));
-        assert_eq!(pos_json(&p), r#"{"mh":1600,"mw":2560,"type":"cursor","x":10,"y":20}"#);
+        assert_eq!(
+            pos_json(&p),
+            format!(r#"{{"mh":1600,"mw":2560,"t":{},"type":"cursor","x":10,"y":20}}"#, p.t_us)
+        );
     }
 }

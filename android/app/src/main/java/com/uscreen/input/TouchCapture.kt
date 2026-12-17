@@ -236,7 +236,7 @@ class TouchCapture {
                         return
                     }
                     "cursor" -> {
-                        cursorSink?.onCursorMove(o.optInt("x"), o.optInt("y"), o.optInt("mw"), o.optInt("mh"))
+                        cursorSink?.onCursorMove(o.optInt("x"), o.optInt("y"), o.optInt("mw"), o.optInt("mh"), o.optLong("t", -1L))
                         return
                     }
                     "cursor_shape" -> { handleCursorShape(o); return }
