@@ -230,6 +230,14 @@ class MainActivity : AppCompatActivity() {
         applyThemeMode()
         super.onCreate(savedInstanceState)
 
+        // Record 111: the device decides. A launch by the computer (it passes ports and a token)
+        // goes ahead only if this device allows it; opening the app by hand is always a yes.
+        if (!admitLaunch(intent)) {
+            finishAndRemoveTask()
+            return
+        }
+        registerStopReceiver()
+
         // Keep screen on while streaming
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -731,7 +739,43 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent != null && !admitLaunch(intent)) {
+            disconnectAndClose()
+            return
+        }
         intent?.let { applyIntentExtras(it, restart = true) }
+    }
+
+    /** Record 111: whether this launch may connect. See [LinkConsent]. */
+    private fun admitLaunch(intent: Intent?): Boolean {
+        val fromHost = intent?.hasExtra("video_port") == true || intent?.hasExtra("token") == true
+        if (!fromHost) {
+            LinkConsent.openedByUser(this)
+            return true
+        }
+        val ok = LinkConsent.admitsHostLaunch(this)
+        if (!ok) Log.i("UScreen", "Launch from the computer refused here: ${LinkConsent.answer(this)}")
+        return ok
+    }
+
+    private var stopReceiver: BroadcastReceiver? = null
+
+    /** Record 111: Disconnect (notification or settings) closes the session at once. */
+    private fun registerStopReceiver() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) { disconnectAndClose() }
+        }
+        val filter = IntentFilter(LinkConsent.ACTION_STOP_LOCAL)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(r, filter)
+        stopReceiver = r
+    }
+
+    private fun disconnectAndClose() {
+        Log.i("UScreen", "Disconnect: closing the video and input links")
+        videoReceiver?.stop()
+        touchCapture?.disconnect()
+        finishAndRemoveTask()
     }
 
     /**
@@ -831,7 +875,9 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onDestroy() {
         super.onDestroy()
-        dimmer.restoreSystem()
+        stopReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        stopReceiver = null
+        if (::dimmer.isInitialized) dimmer.restoreSystem()
         stopTiltListener()
         unregisterLockReceiver()
         releaseWakeLock()

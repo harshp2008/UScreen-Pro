@@ -203,6 +203,49 @@ Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
 - Not UScreen: Dash to Dock draws at 85 % opacity, and a dark window behind it shows through. The
   laptop's own screen shows the same.
 
+## The phone or tablet keeps connecting by itself, or you want it to ask first
+
+- **On the device:** while UScreen uses it as a screen, the notification "Second screen for
+  <computer>" has a **Disconnect** button. Settings > Connection has the same button and an
+  **Auto-connect** switch.
+- **Disconnect:** the screen goes away within a few seconds, and the computer won't start it again or
+  open the app until you open UScreen on the device yourself.
+- **Auto-connect off:** the computer starts nothing; the device shows "Use as a second screen for
+  <computer>?" with Connect and Not now. Connect lasts until Disconnect or the next restart of the
+  device. The switch lives on the device only.
+- **Needs:** host and app from the same build (record 111 or later). An older app is treated as
+  before; an older computer can't see the answer, so the app may flash open and shut after Disconnect.
+- **Undo:** leave Auto-connect on (the default), and open the app once after a Disconnect. Details:
+  [record 111](/UScreen-Pro/experiments/111-the-phone-or-tablet-decides-a-disconnect-button-and-safe-wi-fi-for-old/).
+
+## Old devices (Android 10 and older) over Wi-Fi, and several of them at once
+
+- **What it is:** Android 11 and newer have encrypted, paired wireless debugging, and UScreen only
+  uses that on them. Android 10 and older have none, so the only way over Wi-Fi is plain `adb tcpip`:
+  an open port on the device that anyone on the same network can connect to while it is open.
+  UScreen still allows it, so an old tablet can be put to use, but it is your call, on a network you
+  trust.
+- **When UScreen uses it:** only when the device itself reports Android 10 or older
+  (`ro.build.version.sdk` below 30). If the version can't be read, `uscreen wifi` stops and changes
+  nothing; it never guesses "old". The daemon's automatic set-up does the same, and it also needs
+  `allow_legacy_fallback = true` in `~/.config/uscreen/config.toml` (off by default).
+- **The warning:** the first time an old device is put on Wi-Fi, UScreen shows a desktop
+  notification and prints the warning, once per device (remembered as
+  `legacy_warning_shown = true` in that device's `[tablets.<serial>]` section).
+- **Several old devices:** supported. Each one gets a port of its own on the device (5556, 5557, and
+  so on, never 5555), and its address is saved in its own `[tablets.<serial>]` section, so the
+  second one does not replace the first. On the laptop nothing clashes either: each connected device
+  gets its own slot with its own ports (8890 and 8891 for the first, 8892 and 8893 for the second,
+  and so on), its own virtual display and its own capture pipe.
+- **A changed address:** when the router gives one device's old address to another device, UScreen
+  asks the device for its hardware serial first and only then falls back to the saved address, so
+  the new device is not taken for the old one.
+- **Close the port:** with the device on the cable, `uscreen wifi --off` forgets its address,
+  disconnects it and puts its adb back on USB. Rebooting the device also closes the port.
+- **Undo the change itself:** these rules came in with
+  [record 111](/UScreen-Pro/experiments/111-the-phone-or-tablet-decides-a-disconnect-button-and-safe-wi-fi-for-old/); reverting that
+  commit brings back the earlier behaviour (fixed port 5555 for `uscreen wifi`, one global address).
+
 ## FAQ
 
 **Does it need Wi-Fi or USB tethering?** No. A data cable with USB debugging is enough; Wi-Fi is optional.

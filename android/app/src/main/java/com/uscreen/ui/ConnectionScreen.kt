@@ -465,6 +465,7 @@ fun UScreenMain(
                 },
                 onOpenPairingGuide = { showPairingGuide = true },
                 onExitApp = { activity?.finish() },
+                onDisconnect = { activity?.let { com.uscreen.LinkConsent.stop(it) } },
                 onDismiss = { showSettings = false }
             )
         }

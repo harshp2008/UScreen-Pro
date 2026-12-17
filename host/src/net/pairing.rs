@@ -37,6 +37,44 @@ pub fn allocate_unique_legacy_port(existing_ports: &[u16]) -> u16 {
     5556
 }
 
+/// Ports already given to old (Android 10 or older) devices, read from every saved address:
+/// each device profile's `wifi_address` and the top-level one. Record 111: two old devices
+/// must not share an `ip:port` name in the config, so each gets its own port.
+pub fn legacy_ports_in_use(cfg: &crate::config::FileConfig) -> Vec<u16> {
+    let mut ports = Vec::new();
+    let top = Some(cfg.wifi_address.clone()).filter(|a| !a.trim().is_empty());
+    for addr in cfg.tablets.values().filter_map(|p| p.wifi_address.clone()).chain(top) {
+        if let Some(port) = addr.rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()) {
+            ports.push(port);
+        }
+    }
+    ports
+}
+
+/// What the user is told, once per device, before plain `adb tcpip` is used (record 111).
+pub const LEGACY_WARNING: &str = "This device runs Android 10 or older, which has no encrypted \
+wireless debugging. UScreen will use plain adb over Wi-Fi on its own port: anyone on the same \
+network can connect to that port and control the device while it is open. Use it only on a \
+network you trust, and run `uscreen wifi --off` (or reboot the device) to close it. This is \
+your call: UScreen allows it so old devices stay usable.";
+
+/// Shows [`LEGACY_WARNING`] once for a device: on the desktop (notify-send, if present) and in
+/// the log. Returns true when it was shown now. The caller saves `cfg`.
+pub fn warn_legacy_once(cfg: &mut crate::config::FileConfig, key: &str) -> bool {
+    let profile = cfg.tablets.entry(key.to_string()).or_default();
+    if profile.legacy_warning_shown == Some(true) {
+        return false;
+    }
+    profile.legacy_warning_shown = Some(true);
+    warn!("{} ({})", LEGACY_WARNING, key);
+    let _ = std::process::Command::new("notify-send")
+        .args(["-a", "UScreen", "UScreen: unencrypted Wi-Fi link", LEGACY_WARNING])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    true
+}
+
 // PLATFORM(android): `adb tcpip <port>` on an Android 10 or older device
 /// Configures legacy ADB over TCP/IP on a specific dynamic port.
 pub async fn enable_legacy_tcpip(serial: &str, port: u16) -> Result<()> {
@@ -354,16 +392,8 @@ pub async fn provision_wifi_for_device(
         );
 
         // Collect existing assigned legacy ports to prevent port collision
-        let mut existing_ports = Vec::new();
-        for p in cfg.tablets.values() {
-            if let Some(ref addr) = p.wifi_address {
-                if let Some((_, port_str)) = addr.rsplit_once(':') {
-                    if let Ok(port) = port_str.parse::<u16>() {
-                        existing_ports.push(port);
-                    }
-                }
-            }
-        }
+        let existing_ports = legacy_ports_in_use(cfg);
+        warn_legacy_once(cfg, serial);
 
         let dynamic_port = allocate_unique_legacy_port(&existing_ports);
         enable_legacy_tcpip(serial, dynamic_port).await?;
@@ -392,6 +422,26 @@ pub async fn provision_wifi_for_device(
 #[cfg(test)]
 mod adbd_port_tests {
     use super::parse_adbd_listeners;
+
+    #[test]
+    fn each_old_device_gets_its_own_port() {
+        let mut cfg = crate::config::FileConfig::default();
+        let first = super::allocate_unique_legacy_port(&super::legacy_ports_in_use(&cfg));
+        cfg.tablets.entry("OLD1".into()).or_default().wifi_address =
+            Some(format!("192.168.1.20:{}", first));
+        cfg.wifi_address = "192.168.1.21:5557".into();
+        let second = super::allocate_unique_legacy_port(&super::legacy_ports_in_use(&cfg));
+        assert_eq!(first, 5556);
+        assert_eq!(second, 5558);
+    }
+
+    #[test]
+    fn legacy_warning_is_shown_once_per_device() {
+        let mut cfg = crate::config::FileConfig::default();
+        assert!(super::warn_legacy_once(&mut cfg, "OLD1"));
+        assert!(!super::warn_legacy_once(&mut cfg, "OLD1"));
+        assert!(super::warn_legacy_once(&mut cfg, "OLD2"));
+    }
 
     #[test]
     fn finds_adbd_listeners_only() {

@@ -58,6 +58,17 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
+        <!-- Record 111: the computer asks "may I use you as a screen?" over adb; DUMP holders (shell, system) only. -->
+        <receiver
+            android:name=".LinkConsentReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- Record 111: Connect / Not now / Disconnect notification buttons; this app only. -->
+        <receiver
+            android:name=".LinkActionReceiver"
+            android:exported="false" />
+
         <!-- Exported for `adb shell am broadcast` (reinstall drops the Device Admin role first); DUMP holders only. -->
         <receiver
             android:name=".RemoveAdminReceiver"

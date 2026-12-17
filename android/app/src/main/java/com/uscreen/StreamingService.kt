@@ -51,11 +51,23 @@ class StreamingService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Record 111: say which computer is using this device, and give a Disconnect button that
+        // works from the notification shade or the lock screen.
+        val disconnect = PendingIntent.getBroadcast(
+            this, 21,
+            Intent(this, LinkActionReceiver::class.java).setAction(LinkActionReceiver.ACTION_DISCONNECT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val host = LinkConsent.hostName(this)
+        val text = "Tap Disconnect to stop. $host won't connect again until you open UScreen here."
         val notification = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("UScreen Active")
-            .setContentText("Streaming display to this device")
+            .setContentTitle("Second screen for $host")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(pendingIntent)
+            .addAction(Notification.Action.Builder(null, "Disconnect", disconnect).build())
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .build()
 

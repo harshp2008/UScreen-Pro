@@ -78,8 +78,10 @@ fun SettingsSheet(
     onPreferredTransportChange: (Int) -> Unit = {},
     onOpenPairingGuide: () -> Unit = {},
     onExitApp: () -> Unit = {},
+    onDisconnect: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    var autoConnect by remember { mutableStateOf(prefs?.autoConnect ?: true) }
     var bitrateMbps by remember {
         mutableStateOf((prefs?.bitrateKbps ?: Prefs.DEFAULT_BITRATE_KBPS) / 1000f)
     }
@@ -396,6 +398,24 @@ fun SettingsSheet(
 
                     // ---- Connection ------------------------------------------------------------------
                     SettingsSection("Connection", Icons.Default.Wifi) {
+                        // Record 111: kept on this device only; the computer cannot change it.
+                        SwitchRow(
+                            "Auto-connect",
+                            "On: a paired computer may start the screen by itself. Off: you get a Connect notification first. Set on this device only.",
+                            autoConnect,
+                            { autoConnect = it; prefs?.autoConnect = it }
+                        )
+                        OutlinedButton(
+                            onClick = onDisconnect,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorTone)
+                        ) { Text("Disconnect", fontSize = 14.sp) }
+                        Text(
+                            "Disconnect stops the screen. The computer won't connect again until you open UScreen here.",
+                            fontSize = 11.sp,
+                            color = Muted,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                        )
                         ChipChoice(
                             "Preferred transport",
                             listOf(

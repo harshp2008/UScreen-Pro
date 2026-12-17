@@ -198,6 +198,38 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keep_connected_in_background", false)
         set(v) = sp.edit().putBoolean("keep_connected_in_background", v).apply()
 
+    // ---- Record 111: this device decides (see LinkConsent) ------------------------------------
+
+    /** On: a paired computer may start a display here by itself. Off: it asks with a notification first. */
+    var autoConnect: Boolean
+        get() = sp.getBoolean("auto_connect", true)
+        set(v) = sp.edit().putBoolean("auto_connect", v).apply()
+
+    /** Set by Disconnect; cleared when the user opens the app here. While set, the computer leaves the device alone. */
+    var linkStopped: Boolean
+        get() = sp.getBoolean("link_stopped", false)
+        set(v) = sp.edit().putBoolean("link_stopped", v).apply()
+
+    /** Boot time (seconds) at which Connect was tapped; valid until the device restarts. 0 = none. */
+    var linkAllowedBootSecs: Long
+        get() = sp.getLong("link_allowed_boot_secs", 0L)
+        set(v) = sp.edit().putLong("link_allowed_boot_secs", v).apply()
+
+    /** No new Connect notification before this time (ms), after Not now. */
+    var linkNotNowUntil: Long
+        get() = sp.getLong("link_not_now_until", 0L)
+        set(v) = sp.edit().putLong("link_not_now_until", v).apply()
+
+    /** When the last Connect notification was posted (ms). */
+    var linkLastAskAt: Long
+        get() = sp.getLong("link_last_ask_at", 0L)
+        set(v) = sp.edit().putLong("link_last_ask_at", v).apply()
+
+    /** The computer's name as it last reported it, for notifications. */
+    var lastHostName: String?
+        get() = sp.getString("last_host_name", null)
+        set(v) = sp.edit().putString("last_host_name", v).apply()
+
     /**
      * Keep virtual display active and awake when the physical device is locked.
      * Default is true (ON).

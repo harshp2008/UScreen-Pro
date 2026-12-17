@@ -58,6 +58,10 @@ pub async fn adb_monitor(
 
     loop {
         let all_devices = scan_adb_devices(&mut hw_cache).await;
+        // Record 111: forget who an `ip:port` was once it is gone from adb, so a different
+        // device that later gets the same address is asked who it is instead of being taken
+        // for the old one.
+        hw_cache.retain(|k, _| all_devices.iter().any(|d| d.serial == *k));
 
         // Targeted reconnect for offline devices without restarting host ADB server
         for dev in &all_devices {
@@ -139,6 +143,24 @@ pub async fn adb_monitor(
                     }
                 })
                 .or_insert(dev);
+        }
+
+        // Record 111: a device that said Disconnect, or has auto-connect off and has not been
+        // told Connect, gets no display. Leaving it out of `physical_devices` makes the code
+        // below tear an existing session down the same way as an unplug, and start none.
+        {
+            let mut refused = Vec::new();
+            for (hw_id, dev) in &physical_devices {
+                if is_fake_serial(&dev.serial) || paused_serials.contains(&dev.serial) {
+                    continue;
+                }
+                if !crate::net::consent::query(&dev.serial).await.permits() {
+                    refused.push(hw_id.clone());
+                }
+            }
+            for hw_id in refused {
+                physical_devices.remove(&hw_id);
+            }
         }
 
         // 1. Maintain Slot 0 Session with strict device isolation
@@ -610,6 +632,7 @@ pub async fn adb_monitor(
                         paused_serials.retain(|f| *f != serial);
                         update_checked.remove(&serial);
                         hw_cache.retain(|k, v| *k != serial && *v != serial);
+                        crate::net::consent::forget(&serial);
                         info!("Forgot device {}: stopped {:?}", serial, stopped);
                         let _ = resp.send(Ok(if stopped.is_empty() { "no active session".to_string() } else { format!("stopped {}", stopped.join(", ")) }));
                     }

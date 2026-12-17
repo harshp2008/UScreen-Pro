@@ -176,6 +176,11 @@ pub async fn on_tablet_connected(
 
 /// Launch or front the UScreen Android client application, passing the security token and port parameters.
 pub async fn launch_app(serial: &str, token: Option<&str>, video_port: u16, input_port: u16) {
+    // Record 111: the device decides. No `am start` on a device that asked to be left alone
+    // (Disconnect) or that waits for its user to tap Connect (auto-connect off).
+    if !crate::net::consent::query(serial).await.permits() {
+        return;
+    }
     if let Ok(mut m) = reopen_marks().lock() {
         m.remove(serial);
     }
