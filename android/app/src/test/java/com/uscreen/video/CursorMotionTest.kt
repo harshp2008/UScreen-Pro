@@ -120,6 +120,25 @@ class CursorMotionTest {
     }
 
     @Test
+    fun aStopEasesBackWithoutAJump() {
+        val m = CursorMotion(leadNs = 0, maxDelayNs = 0)
+        for (k in 0 until 10) m.add(20 * k, 0, 16 * ms * k, 16 * ms * k)
+        // The pointer stops at 180. Refreshes every 11 ms after the last move.
+        var prev = m.at(144 * ms)!!.x
+        var frame = 155L * ms
+        var last: CursorMotion.Frame? = null
+        while (frame < 260 * ms) {
+            val f = m.at(frame)!!
+            assertTrue("pointer jumped at $frame", kotlin.math.abs(f.x - prev) <= 20)
+            prev = f.x
+            last = f
+            frame += 11 * ms
+        }
+        assertEquals(180, last!!.x)
+        assertFalse(last.moving)
+    }
+
+    @Test
     fun theWaitNeverPassesItsCap() {
         val m = CursorMotion(maxDelayNs = 10 * ms)
         for (k in 0 until 20) m.add(k, 0, 16 * ms * k, 16 * ms * k + (if (k % 2 == 0) 50 * ms else 0))

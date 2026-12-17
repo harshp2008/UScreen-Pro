@@ -24,13 +24,14 @@ import kotlin.math.hypot
  * the time both moves around that moment have already arrived, so the pointer is drawn between
  * them: an even line with no stalls and no overshoot. The wait adapts: [DELAY_QUANTILE] of recent
  * moves arrive within it, and it is never longer than [maxDelayNs]. When a move is later than
- * that, the pointer carries on at its speed for at most [maxAheadNs] and [maxLeadPx].
+ * that, the pointer carries on at its speed for at most [maxAheadNs] and [maxLeadPx]; if no move
+ * comes for [stopNs] plus the wait, that guess eases back to the newest move over [EASE_NS].
  *
  * Safety nets, so a wrong guess never sticks:
  * - A move further than [jumpPx] from the one before (a warp, or the pointer coming in from the
  *   laptop screen), or after a pause, starts again from that move.
- * - With no move for [stopNs] plus the wait, the pointer has stopped: [at] gives the newest move
- *   exactly and says the pointer is still.
+ * - With no move for [stopNs] plus the wait plus [EASE_NS], the pointer has stopped: [at] gives
+ *   the newest move exactly and says the pointer is still.
  *
  * Moves without a computer time (an older computer side) use their arrival time and no wait.
  * Positions are host pixels; times are System.nanoTime(). Not thread safe: the caller locks.
@@ -40,7 +41,7 @@ class CursorMotion(
     private val maxAheadNs: Long = 30_000_000L,
     private val stopNs: Long = 45_000_000L,
     private val jumpPx: Double = 300.0,
-    private val maxLeadPx: Double = 64.0,
+    private val maxLeadPx: Double = 128.0,
     private val maxDelayNs: Long = 40_000_000L,
 ) {
     private class Sample(val t: Long, val x: Int, val y: Int)
@@ -101,7 +102,7 @@ class CursorMotion(
     fun at(frameNs: Long): Frame? {
         val last = samples.lastOrNull() ?: return null
         val wait = if (hostTimes) delayNs else 0L
-        val still = frameNs - lastArrival > stopNs + wait
+        val still = frameNs - lastArrival > stopNs + wait + EASE_NS
         if (still || samples.size < 2) return Frame(last.x, last.y, !still)
         val target = frameNs + leadNs - wait
         val first = samples.first()
@@ -126,8 +127,13 @@ class CursorMotion(
         val vx = (last.x - from.x) / span
         val vy = (last.y - from.y) / span
         val ahead = (target - last.t).coerceIn(0L, maxAheadNs)
-        var dx = vx * ahead
-        var dy = vy * ahead
+        // When no move has come for longer than the usual gap the pointer has probably stopped:
+        // ease the guess back to the newest move over [EASE_NS], rather than jumping back.
+        val since = frameNs - lastArrival
+        val ease = if (since <= stopNs + wait) 1.0
+            else ((stopNs + wait + EASE_NS - since).toDouble() / EASE_NS).coerceIn(0.0, 1.0)
+        var dx = vx * ahead * ease
+        var dy = vy * ahead * ease
         val len = hypot(dx, dy)
         if (len > maxLeadPx) {
             dx *= maxLeadPx / len
@@ -153,6 +159,8 @@ class CursorMotion(
         /** Moves the clock mapping and the wait look back over: about two seconds. */
         const val OFFSET_WINDOW = 120
         /** Share of recent moves that arrive within the wait. */
-        const val DELAY_QUANTILE = 0.85
+        const val DELAY_QUANTILE = 0.9
+        /** How long a guess past the newest move takes to ease back to it once moves stop. */
+        const val EASE_NS = 30_000_000L
     }
 }
