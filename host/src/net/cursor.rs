@@ -147,7 +147,7 @@ pub fn parse_line(line: &str) -> Option<CursorLine> {
     let argb_b64 = p.next().map(str::to_string);
     if let Some(b) = &argb_b64 {
         // 4 base64 characters per 3 bytes, 4 bytes per pixel.
-        let expected = ((w as usize * h as usize * 4) + 2) / 3 * 4;
+        let expected = (w as usize * h as usize * 4).div_ceil(3) * 4;
         if b.len() != expected {
             return None;
         }
