@@ -38,5 +38,11 @@ Things we agreed to develop later, roughly by area. Nothing here is started unle
 - **Preferred transport doesn't stick.** He chose USB and pressed Apply, but the tablet still reports `auto` and the laptop's profile still says `auto` (record 112).
 - **Tray mode switches rewrite unrelated settings** (fps, Wi-Fi address) in the config file (records 110 and 112).
 
+## Device as a peripheral (Harsh's ideas, 18 Dec 2026)
+Ideas only, not started. Other screen-sharing apps do these well even where their picture is worse.
+- **Use the phone or tablet camera as the laptop's webcam.** Android 14 and later can act as a plain USB webcam by itself (Developer options or the USB menu, where the maker allows it); scrcpy already brings an Android camera onto Linux as a video device. UScreen Pro could offer a "use this device's camera" switch over the link it already has.
+- **Use the device's mic and speaker.** The same idea for sound: the device's mic as a laptop input, its speaker as a laptop output (scrcpy shows mic capture works; the speaker way would need our own audio stream).
+- **Share what is plugged into a hub on the tablet.** A normal USB hub can't be shared by two hosts: whoever the hub is plugged into owns every device on it, and the extra USB-C port on hubs like the Portronics one is a power input for charging, not a second data link. So a pen drive on a hub on the tablet belongs to the tablet. The way to reach it from the laptop is for the tablet to share its files over UScreen's existing secure link (or the network). The other option is a USB switch box that moves the hub between the two, one at a time.
+
 ## Installer
 - Polish the text interface (progress, per-part status, retry a failed part).
