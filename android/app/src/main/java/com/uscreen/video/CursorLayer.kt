@@ -60,6 +60,8 @@ class CursorLayer(private val view: View) : CursorSink {
     private var modeH = 0
     private var hasPos = false
     private var shown = false
+    /** The app hides the pointer (a waiting or switch screen is up, record 113). */
+    private var hiddenByApp = false
     /** Where the pointer is drawn now, host pixels. */
     private var drawX = 0
     private var drawY = 0
@@ -176,6 +178,13 @@ class CursorLayer(private val view: View) : CursorSink {
         }
     }
 
+    override fun setHidden(hidden: Boolean) {
+        synchronized(lock) {
+            hiddenByApp = hidden
+            updateLocked()
+        }
+    }
+
     override fun onCursorGone() {
         synchronized(lock) {
             bitmap = null
@@ -222,7 +231,7 @@ class CursorLayer(private val view: View) : CursorSink {
         val vw = view.width
         val vh = view.height
         val t = SurfaceControl.Transaction()
-        if (bmp == null || !hasPos || modeW <= 0 || modeH <= 0 || vw <= 0 || vh <= 0) {
+        if (hiddenByApp || bmp == null || !hasPos || modeW <= 0 || modeH <= 0 || vw <= 0 || vh <= 0) {
             val old = sc
             if (shown && old != null && old.isValid) t.setVisibility(old, false).apply()
             shown = false

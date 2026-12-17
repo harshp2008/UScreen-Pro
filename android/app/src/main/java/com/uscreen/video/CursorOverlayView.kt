@@ -27,6 +27,11 @@ interface CursorSink {
     fun onCursorMove(x: Int, y: Int, modeW: Int, modeH: Int, hostUs: Long)
     /** Nothing reports the pointer any more (the socket closed): draw nothing. */
     fun onCursorGone()
+    /**
+     * Hide the pointer while [hidden] is true: a waiting or switch screen covers the picture, so a
+     * pointer moving over it looks wrong (record 113). The host's moves are still taken in.
+     */
+    fun setHidden(hidden: Boolean) {}
 }
 
 /**
@@ -50,6 +55,7 @@ class CursorOverlayView(context: Context) : View(context), CursorSink {
     @Volatile private var modeW = 0
     @Volatile private var modeH = 0
     @Volatile private var hasPos = false
+    @Volatile private var hiddenByApp = false
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
@@ -90,7 +96,13 @@ class CursorOverlayView(context: Context) : View(context), CursorSink {
         postInvalidateOnAnimation()
     }
 
+    override fun setHidden(hidden: Boolean) {
+        hiddenByApp = hidden
+        postInvalidateOnAnimation()
+    }
+
     override fun onDraw(canvas: Canvas) {
+        if (hiddenByApp) return
         val bmp = bitmap ?: return
         if (!hasPos || modeW <= 0 || modeH <= 0 || width <= 0 || height <= 0) return
         // The video fills this view edge to edge, so host pixels scale by the view's size.

@@ -76,6 +76,8 @@ fun SettingsSheet(
     touchOnLockScreenSupported: Boolean = true,
     preferredTransport: Int = Prefs.TRANSPORT_AUTO,
     onPreferredTransportChange: (Int) -> Unit = {},
+    linkChangeStyle: Int = Prefs.LINK_CHANGE_NOTICE,
+    onLinkChangeStyleChange: (Int) -> Unit = {},
     onOpenPairingGuide: () -> Unit = {},
     onExitApp: () -> Unit = {},
     onDisconnect: () -> Unit = {},
@@ -431,6 +433,26 @@ fun SettingsSheet(
                                 Prefs.TRANSPORT_USB -> "Strictly connect using a physical USB cable."
                                 Prefs.TRANSPORT_WIFI -> "Strictly connect over the Wi-Fi network."
                                 else -> "Use USB when plugged in, falling back to Wi-Fi."
+                            },
+                            fontSize = 11.sp,
+                            color = Muted
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        ChipChoice(
+                            "When the connection changes",
+                            listOf(
+                                Prefs.LINK_CHANGE_NOTICE to "Notice",
+                                Prefs.LINK_CHANGE_SCREEN to "Screen",
+                                Prefs.LINK_CHANGE_NONE to "Nothing",
+                            ),
+                            linkChangeStyle,
+                            onLinkChangeStyleChange
+                        )
+                        Text(
+                            when (linkChangeStyle) {
+                                Prefs.LINK_CHANGE_SCREEN -> "A short switch screen while the picture moves between USB and Wi-Fi."
+                                Prefs.LINK_CHANGE_NONE -> "The picture just carries on. You still see the waiting screen if no link comes back."
+                                else -> "The picture stays, and a small note says when it moved to USB or Wi-Fi."
                             },
                             fontSize = 11.sp,
                             color = Muted

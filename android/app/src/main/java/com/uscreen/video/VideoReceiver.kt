@@ -84,6 +84,8 @@ class VideoReceiver {
     fun isRunning(): Boolean = isRunning
 
     var onConnected: (() -> Unit)? = null
+    /** Reconnect attempts since the stream last delivered a frame; picks the wait (record 113). */
+    @Volatile private var attemptsSinceLive = 0
     var onDisconnected: (() -> Unit)? = null
     var onDiagnosticUpdate: ((String) -> Unit)? = null
 
@@ -645,6 +647,7 @@ class VideoReceiver {
                                     (packetBuf[4].toInt() and 0xFF)
                             if (firstFrame) {
                                 firstFrame = false
+                                attemptsSinceLive = 0
                                 onConnected?.invoke()
                             }
                             noteArrival(seq)
@@ -674,28 +677,28 @@ class VideoReceiver {
                     Log.i(TAG, "Stream ended (server closed)")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke("Stream closed by host daemon.")
-                    delay(ReconnectPolicy.RETRY_INTERVAL_MS)
+                    delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
                 }
             } catch (e: java.net.SocketTimeoutException) {
                 if (isRunning) {
                     Log.w(TAG, "Stream read timeout, reconnecting")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke("USB connected, but no data received. Is the cable loose? Try a different port.")
-                    delay(ReconnectPolicy.RETRY_INTERVAL_MS)
+                    delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
                 }
             } catch (e: java.net.ConnectException) {
                 if (isRunning) {
                     Log.w(TAG, "Connection refused: ${e.message}")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke("Connection refused: no link to your PC yet. Retrying…")
-                    delay(ReconnectPolicy.RETRY_INTERVAL_MS)
+                    delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
                 }
             } catch (e: Exception) {
                 if (isRunning) {
                     Log.e(TAG, "Stream error: ${e.message}")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke(e.message ?: "Connection error")
-                    delay(ReconnectPolicy.RETRY_INTERVAL_MS)
+                    delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
                 }
             } finally {
                 try {

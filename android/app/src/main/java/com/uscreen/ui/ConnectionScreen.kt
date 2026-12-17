@@ -120,6 +120,7 @@ fun UScreenMain(
     val lockBlocked = isDeviceLocked && !(touchOnLockScreen && lockTouchSupported)
     LaunchedEffect(lockBlocked, touchCapture) { touchCapture?.setInputBlocked(lockBlocked) }
     var preferredTransport by remember { mutableStateOf(prefs?.preferredTransport ?: Prefs.TRANSPORT_AUTO) }
+    var linkStyle by remember { mutableStateOf(prefs?.linkChangeStyle ?: Prefs.LINK_CHANGE_NOTICE) }
 
     /*
      * The "waiting for host" screen shows whenever no stream is live. The grace period keeps a quick
@@ -137,6 +138,37 @@ fun UScreenMain(
 
     val context = LocalContext.current
     val activity = context as? MainActivity
+
+    /*
+     * A USB <-> Wi-Fi switch (record 113): the stream drops for about half a second and comes back
+     * on the other link. [linkStyle] picks what shows: a small notice once the picture is back (the
+     * default), a short switch screen while it is gone, or nothing. In every style the waiting screen
+     * still comes after the grace period when no link comes back (cable out and no Wi-Fi).
+     */
+    var liveOnUsb by remember { mutableStateOf<Boolean?>(null) }
+    var switching by remember { mutableStateOf(false) }
+    var linkNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            switching = false
+            val nowUsb = usbDataConnected(context)
+            val before = liveOnUsb
+            liveOnUsb = nowUsb
+            if (before != null && linkStyle == Prefs.LINK_CHANGE_NOTICE) {
+                linkNotice = linkNoticeText(before, nowUsb)
+                delay(LINK_NOTICE_MS)
+                linkNotice = null
+            }
+        } else {
+            linkNotice = null
+            switching = liveOnUsb != null
+        }
+    }
+    val waitingVisible = !isConnected && !penOnly && !touchpadOn && onboardingGraceOver
+    val switchScreenVisible = switching && linkStyle == Prefs.LINK_CHANGE_SCREEN &&
+        !isConnected && !penOnly && !touchpadOn && !onboardingGraceOver
+    val pointerHidden = waitingVisible || switchScreenVisible
+    LaunchedEffect(pointerHidden, touchCapture) { touchCapture?.cursorSink?.setHidden(pointerHidden) }
 
     BackHandler(enabled = immersiveOn && (isConnected || penOnly || touchpadOn) && !showSettings) {
         showSettings = true
@@ -218,10 +250,12 @@ fun UScreenMain(
                         override fun onViewDetachedFromWindow(v: android.view.View) = layer.detach()
                     })
                     touchCapture?.cursorSink = layer
+                    layer.setHidden(pointerHidden)
                 } else {
                     val cursor = com.uscreen.video.CursorOverlayView(ctx)
                     frame.addView(cursor, android.widget.FrameLayout.LayoutParams(match, match))
                     touchCapture?.cursorSink = cursor
+                    cursor.setHidden(pointerHidden)
                 }
                 frame
             },
@@ -260,7 +294,7 @@ fun UScreenMain(
         }
 
         AnimatedVisibility(
-            visible = !isConnected && !penOnly && !touchpadOn && onboardingGraceOver,
+            visible = waitingVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -275,6 +309,27 @@ fun UScreenMain(
                 onRetry = onRetry,
                 onOpenSettings = { showSettings = true },
             )
+        }
+
+        AnimatedVisibility(
+            visible = switchScreenVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LinkSwitchScreen()
+        }
+
+        AnimatedVisibility(
+            visible = linkNotice != null && isConnected,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(bottom = 24.dp)
+        ) {
+            LinkNotice(linkNotice ?: "")
         }
 
         // The fps / Mbps counter belongs to the video stream, so it exists in Display mode only.
@@ -462,6 +517,11 @@ fun UScreenMain(
                         else -> "auto"
                     }
                     touchCapture?.sendPreferredTransport(transStr)
+                },
+                linkChangeStyle = linkStyle,
+                onLinkChangeStyleChange = {
+                    linkStyle = it
+                    prefs?.linkChangeStyle = it
                 },
                 onOpenPairingGuide = { showPairingGuide = true },
                 onExitApp = { activity?.finish() },

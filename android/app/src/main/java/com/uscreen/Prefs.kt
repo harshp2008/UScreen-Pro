@@ -75,6 +75,11 @@ class Prefs(context: Context) {
         const val TRANSPORT_AUTO = 0
         const val TRANSPORT_USB = 1
         const val TRANSPORT_WIFI = 2
+
+        /** Values of [linkChangeStyle]: what shows when the stream moves between USB and Wi-Fi (record 113). */
+        const val LINK_CHANGE_NOTICE = 0
+        const val LINK_CHANGE_SCREEN = 1
+        const val LINK_CHANGE_NONE = 2
     }
 
     /** The host sent "unpaired" (Forget Device); cleared when the host greets this app again. */
@@ -94,6 +99,11 @@ class Prefs(context: Context) {
     var touchOnLockScreen: Boolean
         get() = sp.getBoolean("touch_on_lock_screen", false)
         set(v) = sp.edit().putBoolean("touch_on_lock_screen", v).apply()
+
+    /** Small notice (default), short switch screen, or nothing when the link changes (record 113). */
+    var linkChangeStyle: Int
+        get() = sp.getInt("link_change_style", LINK_CHANGE_NOTICE)
+        set(v) = sp.edit().putInt("link_change_style", v).apply()
 
     var preferredTransport: Int
         get() = sp.getInt("preferred_transport", TRANSPORT_AUTO)

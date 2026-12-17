@@ -164,6 +164,7 @@ class TouchCapture {
          */
         override fun onOpen(webSocket: WebSocket, response: Response) {
             isConnected = true
+            attemptsSinceLive = 0
             // A new connection: the host sends every pointer picture again.
             synchronized(cursorBitmaps) { cursorBitmaps.clear() }
             // Anything still in force is replayed by the host right after the greeting.
@@ -400,6 +401,9 @@ class TouchCapture {
      */
     @Volatile var autoReconnect = true
 
+    /** Reconnect attempts since the input link was last open; picks the wait (record 113). */
+    @Volatile private var attemptsSinceLive = 0
+
     /**
      * After `ReconnectPolicy.RETRY_INTERVAL_MS`, reconnects if still down; does nothing when auto-reconnect is off.
      */
@@ -407,7 +411,7 @@ class TouchCapture {
         if (!autoReconnect) return
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
-            delay(ReconnectPolicy.RETRY_INTERVAL_MS)
+            delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
             if (!isConnected && autoReconnect) {
                 connectWebSocket()
             }

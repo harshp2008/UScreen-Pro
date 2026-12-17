@@ -253,6 +253,16 @@ class ReconnectPolicy(private val offlineAfterMs: Long = OFFLINE_AFTER_MS) {
         /** Gap between two connection attempts. */
         const val RETRY_INTERVAL_MS = 2_000L
 
+        /**
+         * Waits before the first attempts after a live link drops (record 113). A planned USB <-> Wi-Fi
+         * switch has the new link ready within about half a second, so the first tries come quickly;
+         * after these the app falls back to [RETRY_INTERVAL_MS]. About 2.5 s of quick tries in all.
+         */
+        val QUICK_RETRY_MS = longArrayOf(250L, 250L, 500L, 500L, 1_000L)
+
+        /** Wait before attempt [n] (counted from 0) since the link was last live. */
+        fun retryDelayMs(n: Int): Long = QUICK_RETRY_MS.getOrElse(n) { RETRY_INTERVAL_MS }
+
         /** Consecutive failure time after which the host counts as offline. */
         const val OFFLINE_AFTER_MS = 120_000L
     }
