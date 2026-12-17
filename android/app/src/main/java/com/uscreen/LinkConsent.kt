@@ -22,7 +22,7 @@ import android.util.Log
  * - `ask`: auto-connect is off and nothing was allowed yet. A "Use as a second screen?" notification is
  *   posted (at most once every [ASK_EVERY_MS], and not again for [NOT_NOW_MS] after Not now).
  *
- * The computer asks with `am broadcast -n com.uscreen/.LinkConsentReceiver -a com.uscreen.LINK_QUERY`
+ * The computer asks with `am broadcast -n com.harshp2008.uscreenpro/com.uscreen.LinkConsentReceiver -a com.uscreen.LINK_QUERY`
  * (see `host/src/net/consent.rs`). An app without this receiver answers nothing, and the computer then
  * behaves as before record 111.
  */

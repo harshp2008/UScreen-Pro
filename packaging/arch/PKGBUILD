@@ -1,8 +1,9 @@
-# Maintainer: majmichu1
+# Maintainer: Harsh Patel <69468393+harshp2008@users.noreply.github.com>
+# Based on UScreen by majmichu1 (https://github.com/majmichu1/UScreen), MIT
 pkgname=uscreen
 pkgver=1.2.12
 pkgrel=1
-pkgdesc="Use an Android tablet as a USB second display and graphics tablet (KDE Wayland)"
+pkgdesc="Use an Android tablet as a USB second display and graphics tablet (GNOME Wayland)"
 arch=('x86_64')
 url="https://github.com/harshp2008/UScreen-Pro"
 license=('MIT')

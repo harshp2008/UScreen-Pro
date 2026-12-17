@@ -142,6 +142,8 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [124](/UScreen-Pro/experiments/124-memory-watchdog-a-first-look-at-gnome-s-own-virtual-screen-and-locate/) | Memory watchdog, a first look at GNOME's own virtual screen, and Locate Pointer on the... | not recorded |
 | [125](/UScreen-Pro/experiments/125-why-gnome-s-virtual-screen-gave-fewer-than-60-frames-a-second-and-whet/) | Why GNOME's virtual screen gave fewer than 60 frames a second, and whether 90 is possible | not recorded |
 | [126](/UScreen-Pro/experiments/126-asking-gnome-s-virtual-screen-for-more-frames-than-needed-then-sending/) | Asking GNOME's virtual screen for more frames than needed, then sending 90 | not recorded |
+| [127](/UScreen-Pro/experiments/127-alpha-prep-batch-1-app-id-update-check-links-and-old-site-files/) | Alpha prep, batch 1 (app ID, update check, links and old site files) | The tablet app now has its own ID (com.harshp2008.uscreenpro), the update check can see alpha releases, and the last links to the original project's issues and old site ... |
+| [128](/UScreen-Pro/experiments/128-getting-uscreen-pro-ready-for-its-first-public-release-1-3-0-alpha-1/) | Getting UScreen Pro ready for its first public release, 1.3.0-alpha.1 | In progress; see "Done, to do, bugs" at the end. |
 
 ## Sources
 

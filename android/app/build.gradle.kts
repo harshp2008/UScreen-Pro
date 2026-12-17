@@ -55,7 +55,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.uscreen"
+        // Its own ID, not the original UScreen's "com.uscreen", so both apps can be installed side by side. The
+        // Kotlin namespace above stays com.uscreen; the host and the desktop app name components in full.
+        applicationId = "com.harshp2008.uscreenpro"
         minSdk = 27
         targetSdk = 34
         versionCode = 22

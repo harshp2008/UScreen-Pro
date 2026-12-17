@@ -9,7 +9,7 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * `adb shell am broadcast -n com.uscreen/.LinkConsentReceiver -a com.uscreen.LINK_QUERY --es host <name>`
+ * `adb shell am broadcast -n com.harshp2008.uscreenpro/com.uscreen.LinkConsentReceiver -a com.uscreen.LINK_QUERY --es host <name>`
  * returns `data="allow"`, `"ask"` or `"stopped"` (see [LinkConsent]).
  *
  * The manifest guards it with the DUMP permission, which only the shell (adb) and the system hold, so

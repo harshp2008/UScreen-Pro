@@ -22,6 +22,17 @@ pub use devices::*;
 pub use install::*;
 pub use intents::*;
 
+/// Android application ID of the UScreen Pro tablet app (`applicationId` in android/app/build.gradle.kts). It is not
+/// the original UScreen's `com.uscreen`, so both apps can be installed side by side.
+pub const APP_PACKAGE: &str = "com.harshp2008.uscreenpro";
+/// Components of the app as `adb shell am` takes them. The Kotlin classes keep the `com.uscreen` namespace, so each class
+/// is spelled out in full: a leading `.` would resolve against the application ID and name nothing.
+pub const APP_ACTIVITY: &str = "com.harshp2008.uscreenpro/com.uscreen.MainActivity";
+pub const APP_IDENTIFY_RECEIVER: &str = "com.harshp2008.uscreenpro/com.uscreen.IdentifyReceiver";
+pub const APP_REMOVE_ADMIN_RECEIVER: &str =
+    "com.harshp2008.uscreenpro/com.uscreen.RemoveAdminReceiver";
+pub const APP_ADMIN_RECEIVER: &str = "com.harshp2008.uscreenpro/com.uscreen.UScreenAdminReceiver";
+
 /// A device as the GUI shows it: one logical tablet, merged from its USB and Wi-Fi adb entries.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ConnectedDevice {

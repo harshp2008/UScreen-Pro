@@ -72,7 +72,7 @@ pub async fn install_apk(
     if replace_existing {
         let installed = run(
             Some(serial),
-            &["shell", "pm", "path", "com.uscreen"],
+            &["shell", "pm", "path", APP_PACKAGE],
             Duration::from_secs(8),
         )
         .await
@@ -96,7 +96,7 @@ pub async fn install_apk(
                     "broadcast",
                     "-W",
                     "-n",
-                    "com.uscreen/.RemoveAdminReceiver",
+                    APP_REMOVE_ADMIN_RECEIVER,
                 ],
                 Duration::from_secs(10),
             )
@@ -104,7 +104,7 @@ pub async fn install_apk(
             progress(app, ev, Some(serial), "Removing old APK");
             let mut out = run(
                 Some(serial),
-                &["uninstall", "com.uscreen"],
+                &["uninstall", APP_PACKAGE],
                 Duration::from_secs(30),
             )
             .await?;
@@ -121,18 +121,13 @@ pub async fn install_apk(
                 );
                 let _ = run(
                     Some(serial),
-                    &[
-                        "shell",
-                        "dpm",
-                        "remove-active-admin",
-                        "com.uscreen/.UScreenAdminReceiver",
-                    ],
+                    &["shell", "dpm", "remove-active-admin", APP_ADMIN_RECEIVER],
                     Duration::from_secs(10),
                 )
                 .await;
                 out = run(
                     Some(serial),
-                    &["uninstall", "com.uscreen"],
+                    &["uninstall", APP_PACKAGE],
                     Duration::from_secs(30),
                 )
                 .await?;
@@ -177,13 +172,13 @@ pub async fn install_apk(
     }
 }
 
-/// Start the UScreen activity on exactly `serial`: `am start -n com.uscreen/.MainActivity`.
+/// Start the UScreen activity on exactly `serial`: `am start -n` [`APP_ACTIVITY`].
 /// `am start` exits 0 even when the activity is missing, so its output is checked too.
 pub async fn launch_app(serial: &str) -> Result<(), String> {
     require_serial(serial)?;
     let out = run(
         Some(serial),
-        &["shell", "am", "start", "-n", "com.uscreen/.MainActivity"],
+        &["shell", "am", "start", "-n", APP_ACTIVITY],
         Duration::from_secs(8),
     )
     .await?;

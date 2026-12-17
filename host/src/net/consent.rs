@@ -1,7 +1,7 @@
 //! Record 111: the phone or tablet decides whether it is used as a display.
 //!
 //! Before the daemon starts a virtual display for a device, or opens the app on it, it asks the
-//! app with an ordered broadcast to `com.uscreen/.LinkConsentReceiver`. That receiver is guarded by
+//! app with an ordered broadcast to [`APP_LINK_CONSENT_RECEIVER`]. That receiver is guarded by
 //! the DUMP permission, so only adb's shell (and the system) can ask; other apps on the device
 //! cannot. The app answers in the broadcast's result data:
 //!
@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 
 use tokio::process::Command;
 use tracing::{info, warn};
+
+use crate::net::adb::APP_LINK_CONSENT_RECEIVER;
 
 /// What the device said about being used as a display.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +95,12 @@ pub fn parse_answer(out: &str) -> Consent {
     }
 }
 
+/// The shell command that asks the app. `LINK_QUERY` is an action name the app declares, not its package ID, so it
+/// keeps the `com.uscreen` prefix; the receiver is addressed by the app's own ID.
+fn query_command(computer: &str) -> String {
+    format!("am broadcast -n {APP_LINK_CONSENT_RECEIVER} -a com.uscreen.LINK_QUERY --es host '{computer}'")
+}
+
 /// Asks the device, reusing an answer younger than a few seconds. A failed adb call keeps the
 /// last answer (or [`Consent::Legacy`] when there is none), so a hiccup does not tear a working
 /// display down.
@@ -104,10 +112,7 @@ pub async fn query(serial: &str) -> Consent {
             }
         }
     }
-    let cmd = format!(
-        "am broadcast -n com.uscreen/.LinkConsentReceiver -a com.uscreen.LINK_QUERY --es host '{}'",
-        computer_name()
-    );
+    let cmd = query_command(&computer_name());
     let out = tokio::time::timeout(
         Duration::from_secs(4),
         Command::new("adb")
@@ -167,6 +172,18 @@ pub fn forget(serial: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A short component name such as `com.uscreen/.LinkConsentReceiver` would ask the original UScreen (or an old
+    /// build), not this app, and every tablet would look like a pre-record-111 one.
+    #[test]
+    fn the_question_goes_to_this_apps_receiver() {
+        let cmd = query_command("laptop");
+        let expected = format!(
+            "am broadcast -n {}/com.uscreen.LinkConsentReceiver ",
+            crate::net::adb::APP_PACKAGE
+        );
+        assert!(cmd.starts_with(&expected), "{cmd}");
+    }
 
     #[test]
     fn parses_each_answer() {

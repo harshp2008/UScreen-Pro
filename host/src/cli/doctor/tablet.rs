@@ -185,13 +185,29 @@ pub(super) async fn check_tablet(r: &mut Report, cfg: &FileConfig) {
     }
 
     let mut pm_args: Vec<&str> = dev_args.iter().map(|s| s.as_str()).collect();
-    pm_args.extend_from_slice(&["shell", "pm", "list", "packages", "com.uscreen"]);
+    // `pm list packages` with no filter, so each ID below is matched exactly (the filter matches substrings).
+    pm_args.extend_from_slice(&["shell", "pm", "list", "packages"]);
     if let Some(out) = output_of("adb", &pm_args).await {
-        if out.contains("com.uscreen") {
+        let has = |pkg: &str| out.lines().any(|l| l.trim() == format!("package:{pkg}"));
+        if has(crate::net::adb::APP_PACKAGE) {
             r.line(Level::Ok, "tablet app", "installed");
         } else {
-            r.line(Level::Fail, "tablet app", "com.uscreen not installed");
+            r.line(
+                Level::Fail,
+                "tablet app",
+                &format!("{} not installed", crate::net::adb::APP_PACKAGE),
+            );
             r.hint("adb install android/app/build/outputs/apk/debug/app-debug.apk");
+        }
+        // Builds before 1.3.0 used the original UScreen's ID. Either app can stay, but an old UScreen Pro build under
+        // that ID is now a separate, stale app.
+        if has("com.uscreen") {
+            r.line(
+                Level::Warn,
+                "old app ID",
+                "com.uscreen is installed too: the original UScreen, or a UScreen Pro build from before 1.3.0",
+            );
+            r.hint("if it is an old UScreen Pro build: adb uninstall com.uscreen");
         }
     }
 }

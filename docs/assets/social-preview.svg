@@ -18,7 +18,7 @@
   <text x="80" y="150" font-family="IBM Plex Mono, monospace" font-size="19" letter-spacing="3"
         fill="#f0a742">OPEN SOURCE · MIT · LINUX + ANDROID</text>
 
-  <text x="80" y="252" font-family="Instrument Serif, Georgia, serif" font-size="82" fill="#ece8df">UScreen</text>
+  <text x="80" y="252" font-family="Instrument Serif, Georgia, serif" font-size="82" fill="#ece8df">UScreen Pro</text>
   <text x="80" y="330" font-family="Instrument Serif, Georgia, serif" font-size="46" fill="#ece8df">Your Android tablet,</text>
   <text x="80" y="386" font-family="Instrument Serif, Georgia, serif" font-size="46" fill="#ece8df">as a <tspan font-style="italic" fill="#f0a742">real</tspan> second monitor.</text>
 
@@ -37,7 +37,7 @@
   </g>
 
   <line x1="80" y1="580" x2="1200" y2="580" stroke="#2e2c27" stroke-width="1"/>
-  <text x="80" y="612" font-family="IBM Plex Mono, monospace" font-size="17" fill="#8a867d">github.com/majmichu1/UScreen</text>
+  <text x="80" y="612" font-family="IBM Plex Mono, monospace" font-size="17" fill="#8a867d">github.com/harshp2008/UScreen-Pro</text>
 
   <!-- right: laptop + tablet over a cable -->
   <g>

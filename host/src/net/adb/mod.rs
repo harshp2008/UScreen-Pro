@@ -19,6 +19,16 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 
+/// Android application ID of the UScreen Pro tablet app (`applicationId` in android/app/build.gradle.kts). It is not
+/// the original UScreen's `com.uscreen`, so both apps can be installed side by side.
+pub const APP_PACKAGE: &str = "com.harshp2008.uscreenpro";
+/// The app's main activity as `adb shell am start -n` takes it. The Kotlin classes keep the `com.uscreen` namespace,
+/// so the class is spelled out in full: a leading `.` would resolve against the application ID and name nothing.
+pub const APP_ACTIVITY: &str = "com.harshp2008.uscreenpro/com.uscreen.MainActivity";
+/// The receiver the daemon asks "may I use you as a screen?" (record 111), written in full like [`APP_ACTIVITY`].
+pub const APP_LINK_CONSENT_RECEIVER: &str =
+    "com.harshp2008.uscreenpro/com.uscreen.LinkConsentReceiver";
+
 mod app;
 mod discovery;
 mod display;
@@ -110,17 +120,17 @@ mod tests {
     use super::app::ScreenState;
 
     /// `dumpsys window` excerpt with this app in front, as a Samsung launcher session reports it.
-    const FOCUS_APP: &str = "  mCurrentFocus=Window{4f60b6d u0 com.uscreen/com.uscreen.MainActivity}\n    isKeyguardShowing=false\npackageName=com.sec.android.app.launcher\nmWakefulness=Awake\n";
+    const FOCUS_APP: &str = "  mCurrentFocus=Window{4f60b6d u0 com.harshp2008.uscreenpro/com.uscreen.MainActivity}\n    isKeyguardShowing=false\npackageName=com.sec.android.app.launcher\nmWakefulness=Awake\n";
 
     /// Our own app in front counts as idle; another app in front does not.
     #[test]
     fn screen_state_reads_focus_and_treats_only_idle_screens_as_idle() {
         let s = ScreenState::parse(FOCUS_APP);
-        assert_eq!(s.focus.as_deref(), Some("com.uscreen"));
+        assert_eq!(s.focus.as_deref(), Some(super::APP_PACKAGE));
         assert_eq!(s.launcher.as_deref(), Some("com.sec.android.app.launcher"));
         assert!(s.is_idle());
         let chrome = FOCUS_APP.replace(
-            "com.uscreen/com.uscreen.MainActivity",
+            "com.harshp2008.uscreenpro/com.uscreen.MainActivity",
             "com.android.chrome/org.chromium.Main",
         );
         assert!(!ScreenState::parse(&chrome).is_idle());
@@ -130,12 +140,12 @@ mod tests {
     #[test]
     fn home_lock_and_sleep_are_idle() {
         let home = FOCUS_APP.replace(
-            "com.uscreen/com.uscreen.MainActivity",
+            "com.harshp2008.uscreenpro/com.uscreen.MainActivity",
             "com.sec.android.app.launcher/x.Launcher",
         );
         assert!(ScreenState::parse(&home).is_idle());
         let chrome = FOCUS_APP.replace(
-            "com.uscreen/com.uscreen.MainActivity",
+            "com.harshp2008.uscreenpro/com.uscreen.MainActivity",
             "com.android.chrome/y",
         );
         assert!(ScreenState::parse(

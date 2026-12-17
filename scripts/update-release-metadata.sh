@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 # Set — or, with --check, verify — the release version and date everywhere the
-# website and the citation file repeat them:
+# citation file and the packaging repeat them:
 #
-#   docs/index.html   JSON-LD softwareVersion / datePublished / dateModified,
-#                     the download button, the package names in the install
-#                     table, the release and "last updated" dates
-#   docs/llms.txt     "Current version: X (date)" and "Last verified: date"
-#   docs/sitemap.xml  every <lastmod>
 #   CITATION.cff      version and date-released
 #   packaging/        pkgver in the PKGBUILD, Version in the deb control file
 #                     and the rpm spec
@@ -40,25 +35,6 @@ DAY = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 
 # file -> [(pattern, replacement)]; every pattern must hit at least once
 RULES = {
-    "docs/index.html": [
-        (rf'"softwareVersion": "{NUM}"', f'"softwareVersion": "{version}"'),
-        (rf'"datePublished": "{DAY}"', f'"datePublished": "{date}"'),
-        (rf'"dateModified": "{DAY}"', f'"dateModified": "{date}"'),
-        (rf"Download {NUM}</a>", f"Download {version}</a>"),
-        (rf'releases/latest">{NUM}</a>', f'releases/latest">{version}</a>'),
-        (rf'<time datetime="{DAY}">{DAY}</time>', f'<time datetime="{date}">{date}</time>'),
-        (rf"uscreen_{NUM}_amd64\.deb", f"uscreen_{version}_amd64.deb"),
-        (rf"uscreen-{NUM}-1\.x86_64\.rpm", f"uscreen-{version}-1.x86_64.rpm"),
-        (rf"uscreen-{NUM}-PKGBUILD\.tar\.gz", f"uscreen-{version}-PKGBUILD.tar.gz"),
-        (rf"uscreen-{NUM}-linux-x86_64\.tar\.gz", f"uscreen-{version}-linux-x86_64.tar.gz"),
-    ],
-    "docs/llms.txt": [
-        (rf"Current version: {NUM} \({DAY}\)", f"Current version: {version} ({date})"),
-        (rf"Last verified: {DAY}", f"Last verified: {date}"),
-    ],
-    "docs/sitemap.xml": [
-        (rf"<lastmod>{DAY}</lastmod>", f"<lastmod>{date}</lastmod>"),
-    ],
     # Patched again at build time; kept current here so a PKGBUILD taken
     # straight from the repository builds the release too (#21).
     "packaging/arch/PKGBUILD": [

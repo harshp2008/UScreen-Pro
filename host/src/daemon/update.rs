@@ -13,16 +13,16 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tracing::{debug, info};
 
-/// GitHub API endpoint queried for the latest release: UScreen Pro's own repository.
+/// GitHub API endpoint listing UScreen Pro's releases, newest first.
 ///
-/// This pointed at the upstream UScreen repository until 17 Dec 2026, so "a newer release"
-/// meant an upstream one, and since this fork is versioned 1.3.0 while upstream is still on
-/// 1.2.x, it never fired. A repository with no published release answers 404 without a
-/// `tag_name`, which reads as "nothing newer", so the check stays quiet until a release
-/// tagged above this build's version is published there.
-const RELEASES_API: &str = "https://api.github.com/repos/harshp2008/UScreen-Pro/releases/latest";
-/// Human-readable page the update notice points to.
-pub const RELEASES_PAGE: &str = "https://github.com/harshp2008/UScreen-Pro/releases/latest";
+/// This pointed at the upstream UScreen repository until 17 Dec 2026. It then read `/releases/latest`, which GitHub
+/// answers with the newest *stable* release only, so a tester on an alpha would never hear about the next alpha.
+/// The list holds prereleases too; [`pick_newest`] keeps the ones this build's channel should see. A repository with
+/// no published release answers an empty list, which reads as "nothing newer".
+const RELEASES_API: &str =
+    "https://api.github.com/repos/harshp2008/UScreen-Pro/releases?per_page=30";
+/// Human-readable page the update notice points to (lists prereleases as well as stable releases).
+pub const RELEASES_PAGE: &str = "https://github.com/harshp2008/UScreen-Pro/releases";
 
 /// Delay before the first check, so startup is not spent waiting on the
 /// network, and the interval between checks after that.
@@ -38,31 +38,114 @@ pub fn current_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-/// Parse "1.2.3" into comparable parts. Anything unparseable sorts lowest, so
-/// a malformed tag can never look like an upgrade.
-fn parse(v: &str) -> (u32, u32, u32) {
-    let v = v.trim().trim_start_matches('v');
-    let mut it = v.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
-    (
-        it.next().unwrap_or(0),
-        it.next().unwrap_or(0),
-        it.next().unwrap_or(0),
-    )
+/// One identifier of a prerelease tag (`alpha`, `1`): numbers sort below words and by value, as semver says.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum PreId {
+    Num(u64),
+    Word(String),
 }
 
-/// True when `candidate` is a strictly higher version than `current`.
+/// A parsed version: `1.3.0` or `1.3.0-alpha.1`. A leading `v` and any `+build` part are ignored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Version {
+    core: (u64, u64, u64),
+    /// Prerelease identifiers; empty for a stable release.
+    pre: Vec<PreId>,
+}
+
+impl Version {
+    /// `None` for anything that is not `X.Y.Z` with an optional `-pre`, so a malformed tag can never look like an
+    /// upgrade.
+    fn parse(v: &str) -> Option<Self> {
+        let v = v.trim().trim_start_matches('v');
+        let v = v.split('+').next()?;
+        let (core, pre) = match v.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
+            None => (v, None),
+        };
+        let mut parts = core.split('.');
+        let mut num = || parts.next()?.parse::<u64>().ok();
+        let core = (num()?, num()?, num()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        let pre = match pre {
+            None => Vec::new(),
+            Some(p) => p
+                .split('.')
+                .map(|id| {
+                    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+                        None
+                    } else if let Ok(n) = id.parse::<u64>() {
+                        Some(PreId::Num(n))
+                    } else {
+                        Some(PreId::Word(id.to_string()))
+                    }
+                })
+                .collect::<Option<Vec<_>>>()?,
+        };
+        Some(Version { core, pre })
+    }
+
+    fn is_prerelease(&self) -> bool {
+        !self.pre.is_empty()
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Version {
+    /// Semver precedence: the core first; for the same core a stable release is above any prerelease, and
+    /// prereleases compare identifier by identifier, a shorter list being lower when the rest are equal.
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering::*;
+        self.core
+            .cmp(&other.core)
+            .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+                (true, true) => Equal,
+                (true, false) => Greater,
+                (false, true) => Less,
+                (false, false) => self.pre.cmp(&other.pre),
+            })
+    }
+}
+
+/// True when `candidate` is a strictly higher version than `current`. An unparseable candidate is never newer.
 pub fn is_newer(candidate: &str, current: &str) -> bool {
-    parse(candidate) > parse(current)
+    match (Version::parse(candidate), Version::parse(current)) {
+        (Some(c), Some(cur)) => c > cur,
+        (Some(_), None) => true,
+        _ => false,
+    }
 }
 
-/// Extract `tag_name` from the release JSON without pulling in a full parse
-/// of everything else GitHub sends back.
-fn tag_from_json(body: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(body).ok()?;
-    v.get("tag_name")?.as_str().map(|s| s.to_string())
+/// From the release list JSON, the tag of the highest release this build's channel should see: a stable build sees
+/// stable releases only, a prerelease build (an alpha or beta) sees prereleases as well. Drafts are skipped.
+fn pick_newest(body: &str, current: &str) -> Option<String> {
+    let list: serde_json::Value = serde_json::from_str(body).ok()?;
+    let wants_pre = Version::parse(current).is_some_and(|v| v.is_prerelease());
+    list.as_array()?
+        .iter()
+        .filter(|r| !r.get("draft").and_then(|d| d.as_bool()).unwrap_or(false))
+        .filter_map(|r| {
+            let tag = r.get("tag_name")?.as_str()?;
+            let v = Version::parse(tag)?;
+            let marked_pre = r
+                .get("prerelease")
+                .and_then(|p| p.as_bool())
+                .unwrap_or(false);
+            (wants_pre || (!v.is_prerelease() && !marked_pre)).then(|| (v, tag.to_string()))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, tag)| tag)
 }
 
-/// Fetch the latest release tag from GitHub with a short timeout; `None` on any failure.
+/// Fetch the newest release tag for this build's channel from GitHub with a short timeout; `None` on any failure or
+/// when no release fits.
 pub async fn latest_release_tag() -> Option<String> {
     let out = tokio::process::Command::new("curl")
         .args([
@@ -82,7 +165,7 @@ pub async fn latest_release_tag() -> Option<String> {
         debug!("update check: curl exited {}", out.status);
         return None;
     }
-    tag_from_json(&String::from_utf8_lossy(&out.stdout))
+    pick_newest(&String::from_utf8_lossy(&out.stdout), current_version())
 }
 
 /// Runs for the life of the daemon, publishing the newer version (if any) on
@@ -110,7 +193,7 @@ pub async fn run(tx: watch::Sender<Available>) {
     }
 }
 
-/// Tests for version comparison and release JSON parsing.
+/// Tests for version comparison and release list parsing.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,13 +207,77 @@ mod tests {
         assert!(!is_newer("1.0.2", "1.0.2"));
         assert!(!is_newer("1.0.1", "1.0.2"));
         assert!(!is_newer("garbage", "1.0.2"));
+        assert!(!is_newer("1.2", "1.0.2"));
+        assert!(!is_newer("1.2.3.4", "1.0.2"));
     }
 
-    /// The tag is read from the `tag_name` field of the release JSON, and invalid JSON gives `None`.
+    /// Prereleases order as semver says: alpha.1 < alpha.2 < alpha.10 < beta < beta.1 < rc.1 < the release.
     #[test]
-    fn tag_is_read_from_release_json() {
-        let body = r#"{"url":"x","tag_name":"v1.4.0","name":"v1.4.0","assets":[]}"#;
-        assert_eq!(tag_from_json(body).as_deref(), Some("v1.4.0"));
-        assert_eq!(tag_from_json("not json"), None);
+    fn prerelease_ordering() {
+        let order = [
+            "1.3.0-alpha.1",
+            "1.3.0-alpha.2",
+            "1.3.0-alpha.10",
+            "1.3.0-beta",
+            "1.3.0-beta.1",
+            "1.3.0-rc.1",
+            "1.3.0",
+            "1.3.1-alpha.1",
+        ];
+        for w in order.windows(2) {
+            assert!(
+                is_newer(w[1], w[0]),
+                "{} should be newer than {}",
+                w[1],
+                w[0]
+            );
+            assert!(
+                !is_newer(w[0], w[1]),
+                "{} should not be newer than {}",
+                w[0],
+                w[1]
+            );
+        }
+        assert!(is_newer("1.3.0-alpha.1", "1.2.20"));
+        assert!(!is_newer("1.3.0-alpha..1", "1.2.0"));
+        assert!(!is_newer("1.3.0-al_pha", "1.2.0"));
+        assert!(!is_newer("1.3.0+build.5", "1.3.0"));
+    }
+
+    const LIST: &str = r#"[
+        {"tag_name":"v1.3.0-alpha.3","draft":true,"prerelease":true},
+        {"tag_name":"v1.3.0-alpha.2","draft":false,"prerelease":true},
+        {"tag_name":"v1.3.0-alpha.1","draft":false,"prerelease":true},
+        {"tag_name":"v1.2.0","draft":false,"prerelease":false},
+        {"tag_name":"nightly","draft":false,"prerelease":true}
+    ]"#;
+
+    /// An alpha build sees the newest published alpha; drafts and unparseable tags are skipped.
+    #[test]
+    fn alpha_build_sees_alphas() {
+        assert_eq!(
+            pick_newest(LIST, "1.3.0-alpha.1").as_deref(),
+            Some("v1.3.0-alpha.2")
+        );
+        assert!(is_newer("1.3.0-alpha.2", "1.3.0-alpha.1"));
+    }
+
+    /// A stable build sees stable releases only, even when a higher prerelease exists.
+    #[test]
+    fn stable_build_ignores_prereleases() {
+        assert_eq!(pick_newest(LIST, "1.1.0").as_deref(), Some("v1.2.0"));
+        let only_pre = r#"[{"tag_name":"v2.0.0-alpha.1","draft":false,"prerelease":true}]"#;
+        assert_eq!(pick_newest(only_pre, "1.1.0"), None);
+        // A plain version tag marked as a prerelease on GitHub is a prerelease too.
+        let marked = r#"[{"tag_name":"v2.0.0","draft":false,"prerelease":true}]"#;
+        assert_eq!(pick_newest(marked, "1.1.0"), None);
+    }
+
+    /// No releases, an error object or invalid JSON give `None`.
+    #[test]
+    fn empty_or_bad_lists_give_nothing() {
+        assert_eq!(pick_newest("[]", "1.3.0-alpha.1"), None);
+        assert_eq!(pick_newest(r#"{"message":"Not Found"}"#, "1.3.0"), None);
+        assert_eq!(pick_newest("not json", "1.3.0"), None);
     }
 }
