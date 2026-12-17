@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 HOST_ONLY = {"type", "wifi_configured", "input_mode", "dim_screen", "duration", "curve", "orientation_lock"}
 TABLET_ONLY = {"immersive_mode", "input_mode", "ease_in", "ease_in_out", "ease_out", "exponential"}
 DESKTOP_ONLY = set()
+# Facts the host reports, not settings anyone changes. The desktop app asks the host for them
+# with its own command (dynamic_pen_available in uscreen-pro-gui/src-tauri/src/display.rs).
+REPORTED_FACTS = {"dynamic_pen_available"}
 
 def host_keys() -> set[str]:
     src = (ROOT / "host/src/config/options/device.rs").read_text()
@@ -38,7 +41,7 @@ def main() -> int:
         problems.append(f"{k}: sent by the host but the tablet app does not know it")
     for k in sorted((tablet - TABLET_ONLY) - host):
         problems.append(f"{k}: the tablet app handles it but the host never sends it")
-    for k in sorted(((host & tablet) - HOST_ONLY - TABLET_ONLY) - desktop - DESKTOP_ONLY):
+    for k in sorted(((host & tablet) - HOST_ONLY - TABLET_ONLY) - desktop - DESKTOP_ONLY - REPORTED_FACTS):
         problems.append(f"{k}: synced to the tablet but missing from the desktop app's settings type")
     for p in problems:
         print("PARITY:", p)
