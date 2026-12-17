@@ -47,6 +47,30 @@ The daemon maps the tablet's input devices onto the virtual output. On GNOME it 
 
 Both were investigated in experiments 100 to 103: a resting pen is parked after 300 ms, and the pointer is snapped to whole pixels so a software cursor leaves no ghost. If it still happens, run `uscreen debug-dump` right after and attach `~/.local/share/uscreen/pen_dump.txt` to a report.
 
+## The tablet screen keeps turning off while it is plugged into the laptop
+
+This is power, not a software bug. Most laptop USB ports give about 0.5 to 1.5 A, which is less
+than a tablet uses while its screen is on and it decodes video. The battery then drains even
+though the cable is in, and some tablets turn the screen off to save power.
+
+Measured on 17 December 2026 (record 109): a Galaxy Tab S9 FE+ on the laptop's USB-C port drew
+about 1.0 A from its own battery while streaming, and Android reported "USB powered: false". On
+Wi-Fi alone it drew about 1.2 A. The owner saw the screen keep turning off over USB on the same
+tablet.
+
+What helps:
+
+- **Power the tablet separately.** Use a wall charger, or a USB-C hub with power delivery between
+  the laptop and the tablet, so the tablet charges while the cable carries the picture.
+- **Turn on Dim when idle** (desktop app, tablet settings, Extended Display mode only). The tablet
+  dims after the timeout while the pointer is on the laptop, which saves power. You choose the
+  timeout.
+- **Use Wi-Fi** with the tablet on its own charger. Then there is no power problem at all. Wi-Fi may
+  feel a little less smooth than the cable (see the next entry), though in the owner's own use it
+  was fine.
+
+To undo: nothing to undo, this entry only describes hardware limits.
+
 ## Wi-Fi is stuttery
 
 It is a fallback. Median latency can match USB but the tail does not (see [Findings](/UScreen-Pro/findings/) and the benchmarks page under Project documents). Use the cable when you can.

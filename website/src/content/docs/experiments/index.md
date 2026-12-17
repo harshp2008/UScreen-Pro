@@ -126,6 +126,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [107](/UScreen-Pro/experiments/107-cursor-research-baseline-run-in-progress/) | Cursor research, baseline run (in progress) | EVDI does deliver cursor position and shape events with hardware cursors on. |
 | [108](/UScreen-Pro/experiments/108-porting-upstream-uscreen-fixes-up-to-1-2-20-and-making-the-app-point-a/) | Porting upstream UScreen fixes up to 1.2.20, and making the app point at UScreen Pro | Five upstream fixes were ported and every update check and link now points at UScreen Pro, with all 224 tests passing; it still has to be installed and measured on the tablet. |
 | [109](/UScreen-Pro/experiments/109-connection-refused-over-wi-fi-secure-wireless-debugging-and-moving-bet/) | "Connection refused" over Wi-Fi, secure wireless debugging, and moving between USB and... | Wi-Fi failed because UScreen never made a Wi-Fi adb link, so the tablet had no tunnel to dial. |
+| [110](/UScreen-Pro/experiments/110-cursor-leftovers-and-lag-on-wi-fi-a-phone-display-stuck-in-a-crash-loo/) | Cursor leftovers and lag on Wi-Fi, a phone display stuck in a crash loop, and a USB... | not recorded |
 
 ## Sources
 

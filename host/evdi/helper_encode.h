@@ -19,6 +19,13 @@
  * If a user-pointer surface cannot be made (an odd stream size, another driver), each frame is copied
  * into a pooled surface instead: still one copy fewer than the FIFO path.
  *
+ * Sizes (record 110, measured 17 Dec 2026 with zcbench on the Intel iHD driver): the driver accepts a
+ * user-pointer surface of any size, but encoding from it fails ("Encode failed: -5") unless the width
+ * is a multiple of 64 and the height a multiple of 16. 2560x1600 works; 2340x1080 (Galaxy A55),
+ * 1920x1080 and 2560x1080 fail. Those sizes take the copy path. If an encode from a user-pointer
+ * surface still fails on some other driver, the encoder reopens on the copy path instead of the helper
+ * giving up, which the daemon saw as a crash and restarted every 40 s.
+ *
  * Threads: the writer thread opens and uses the encoder. The event thread tears it down on a mode
  * change, before it frees the buffers the surfaces point into. g_enc_mutex serialises the two.
  */
@@ -59,6 +66,8 @@ static volatile int g_enc_force_idr = 1;
 static volatile int g_enc_reset_pending = 0;
 /* Set after the encoder failed to open, so the log is not flooded every frame. */
 static int g_enc_open_failed = 0;
+/* Set after an encode from a user-pointer surface failed: use the copy path from then on. */
+static int g_enc_zc_broken = 0;
 static int64_t g_enc_pts = 0;
 /* Statistics for the 5 s line: frames encoded, total encode time, bytes, copied frames. */
 static long long g_enc_n = 0, g_enc_sum_us = 0, g_enc_bytes = 0, g_enc_copied_n = 0;
@@ -193,8 +202,9 @@ static int enc_open_locked(int w, int h, unsigned char *bufs[ENC_SURFACES]) {
   }
   g_enc_pkt = av_packet_alloc();
 
-  g_enc_zero_copy = 1;
-  for (int i = 0; i < ENC_SURFACES; i++) {
+  /* User-pointer surfaces only at sizes the driver encodes from (see the header comment). */
+  g_enc_zero_copy = (w % 64 == 0 && h % 16 == 0 && !g_enc_zc_broken) ? 1 : 0;
+  for (int i = 0; g_enc_zero_copy && i < ENC_SURFACES; i++) {
     g_enc_mem[i] = bufs[i];
     if (!bufs[i] || ((uintptr_t)bufs[i] & 4095) ||
         enc_wrap_buffer(bufs[i], w, h, &g_enc_surf[g_enc_nsurf]) < 0) {
@@ -210,7 +220,9 @@ static int enc_open_locked(int w, int h, unsigned char *bufs[ENC_SURFACES]) {
   g_enc_pts = 0;
   g_enc_force_idr = 1;
   fprintf(stderr, "[evdi-helper] encode: h264_vaapi %dx%d qp %d at %d fps, %s\n", w, h, g_enc_qp, fps,
-          g_enc_zero_copy ? "zero-copy (buffers are the VA surfaces)" : "one copy per frame (user-pointer surfaces refused)");
+          g_enc_zero_copy ? "zero-copy (buffers are the VA surfaces)"
+          : (w % 64 || h % 16) ? "one copy per frame (size not a multiple of 64x16)"
+          : "one copy per frame (user-pointer surfaces refused)");
   return 0;
 }
 
@@ -278,6 +290,18 @@ static int enc_encode(unsigned char *buf, int w, int h, unsigned char *bufs[ENC_
     g_enc_force_idr = 0;
   }
   if (avcodec_send_frame(g_enc, f) < 0) {
+    if (g_enc_zero_copy) {
+      /* The driver took the surface but cannot encode from it: reopen on the copy path at the
+         next frame and drop only this one, instead of ending the stream. */
+      fprintf(stderr, "[evdi-helper] encode: send_frame failed on a user-pointer surface; "
+                      "switching to one copy per frame\n");
+      g_enc_zc_broken = 1;
+      g_enc_reset_pending = 1;
+      av_frame_free(&f);
+      g_enc_sum_us += now_us() - t0;
+      pthread_mutex_unlock(&g_enc_mutex);
+      return 0;
+    }
     fprintf(stderr, "[evdi-helper] encode: send_frame failed\n");
     ret = -1;
   }
