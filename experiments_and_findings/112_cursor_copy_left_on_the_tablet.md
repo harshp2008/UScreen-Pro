@@ -1,0 +1,113 @@
+# 112: The cursor leaves a copy of itself on the tablet again, and a slow mode switch
+
+Date: 18 December 2026, 00:29 to 00:45 IST. Machine: Main laptop (HP Laptop 15, GNOME 46 Wayland).
+Branch `fix/tablet-cursor-default` (off `feat/seamless-handover` at `68bf18e`), not pushed.
+Status: cause MEASURED from the logs and the process environment; fix built and unit-tested;
+NOT yet tried on the tablet.
+
+## What the owner reported (18 Dec, 00:29 IST)
+
+- On USB (tablet on the cable) and on Wi-Fi, the mouse leaves a copy of itself on the tablet.
+- Moving the mouse quickly from the tablet to the laptop leaves the arrow stuck on the tablet.
+- On Wi-Fi it happens at medium speed almost every time; very slow moves are fine.
+- It was fixed before ("feels like a native display", record 107, build zc1) and is back.
+- Switching modes in the tray's quick list took much longer than usual, then sorted itself out.
+
+## What is installed (checked 00:29 IST)
+
+| Part | Version | Installed at |
+| :-- | :-- | :-- |
+| Laptop daemon `~/.local/bin/uscreen` | `70c4672` (record 109) | 17 Dec 21:54:30 |
+| Tablet app (SM-X616B) | `70c4672`, versionCode 22 | 17 Dec 21:55:04 |
+
+Records 110 and 111 are built but NOT installed, so they cannot be the cause.
+
+## Finding 1: the tablet-drawn cursor was never switched on in the installed service (MEASURED)
+
+Build zc1, the one Harsh called "like a native display" with no artifacts, ran as a test unit with
+two settings in its environment (record 107, round 4):
+
+    systemd-run --user --unit=uscreen-zc1 --setenv=USCREEN_CURSOR_EVENTS=1 --setenv=USCREEN_HELPER_ENCODE=1 ...
+
+`USCREEN_CURSOR_EVENTS=1` is the tablet-drawn cursor: the laptop sends only the arrow's position and
+picture, and the tablet draws it on top of the video. Round 6 made the second setting (copy-free
+encoding) the default so an install would keep it, but not the first. The real service
+(`uscreen.service`) has no environment of its own, and the helper's log since the 17:12 and 21:54
+installs says:
+
+    [evdi-helper] cursor events off: cursor composited into the stream (default)
+
+So the installed build burns the arrow into the picture. GNOME now uses its normal hardware cursor
+(the `MUTTER_DEBUG_DISABLE_HW_CURSORS` flag was removed on 17 Dec, 11:15; checked again: absent from
+gnome-shell's environment, pid 6616). With a hardware cursor, hiding the arrow when the pointer
+leaves the tablet changes only the cursor plane, not the picture, so the compositor sends no new
+frame. The helper log shows exactly that: `0.0 grabs/s` for long stretches while the encoder keeps
+re-sending the last frame about 90 times a second. Whatever that last frame showed, the arrow
+included, stays on the tablet until something else on the tablet's screen changes.
+
+The boundary nudge (a 1-pixel window resized when the pointer leaves) is the old workaround for
+this. It loses the race on fast or medium moves, and it reads the pointer through XWayland, which
+on a Wayland session may not see moves over normal (non-X11) windows. That is why slow moves work
+and faster ones leave a copy. The transport does not matter: it happens on USB too.
+
+Plain example: you move the arrow off the tablet's left edge. The last picture the tablet got still
+has the arrow 3 px from the edge. GNOME hides the arrow on the cursor plane, nothing else changes,
+no new picture is made, and the tablet keeps showing the old one.
+
+## Fix (commit on `fix/tablet-cursor-default`, built, NOT installed)
+
+`host/src/capture/helper.rs`: when the helper starts, the daemon asks GNOME Shell's environment
+(`/proc/<pid>/environ` of this user's `gnome-shell`) whether software cursors are forced.
+
+| GNOME Shell | Software cursor setting in the app | What the helper gets |
+| :-- | :-- | :-- |
+| hardware cursor (now) | off | `USCREEN_CURSOR_EVENTS=1`: the tablet draws the arrow |
+| `MUTTER_DEBUG_DISABLE_HW_CURSORS=1` | off | unchanged: arrow in the picture, boundary nudge on |
+| not running (another desktop) | off | unchanged |
+| any | on (compatibility) | `USCREEN_CURSOR_EVENTS=0`, no nudge (as before) |
+
+An explicit `USCREEN_CURSOR_EVENTS` in the daemon's own environment still wins, so a test run can
+still force either mode. The daemon logs which one it chose (`Mouse cursor: drawn by the tablet`).
+The tablet app needs no change: `70c4672` already draws `cursor_shape` and `cursor` messages.
+
+Tests: `cargo test` 255 passed, 0 failed, 2 ignored (one new test for reading the flag from an
+environment block: set, unset, "0", empty, and a longer name that only starts the same way).
+
+Not yet tested on the tablet. The planned check, with Harsh's yes:
+
+1. Quick proof on the installed build, no install: a drop-in
+   `~/.config/systemd/user/uscreen.service.d/20-tablet-cursor.conf` with
+   `Environment=USCREEN_CURSOR_EVENTS=1`, `daemon-reload`, restart the service. The helper log must
+   say `cursor events on`. Then fast, medium and slow moves off the tablet, on USB and on Wi-Fi.
+   Undo: delete that file, `daemon-reload`, restart.
+2. Then the fixed build (with records 110 and 111) installed with backups, and the drop-in removed.
+
+## Finding 2: the slow mode switch was the safety guard (MEASURED)
+
+Tray log, 00:20:58 to 00:22:19 IST:
+
+- 00:20:58 the virtual display came back up for Display mode.
+- 00:21:01 to 00:21:07 GNOME Shell did not answer the guard's probe three times in a row.
+- 00:21:10 the guard removed the virtual display ("the compositor stopped answering") and waited 60 s
+  before trying again. Display, Touchpad and Stylus were picked several more times in that minute;
+  each only changed the input devices.
+- 00:22:10 the guard saw the shell answering in 0.3 s, and the display was back at 00:22:19.
+
+So the wait was the guard doing its job (record 56: a stalled shell with the display up can freeze
+the desktop). Open question: why the shell stalled for over 3 s right after the display was created.
+The once-a-minute ~0.3 s stall is known; this one was longer. To look into, not fixed here.
+
+## Bugs seen along the way (not fixed yet)
+
+- Every tray mode switch logs `Config written: fps = 60 (was 90), ... wifi_address = "" (was
+  "192.168.1.6:35049")`: the old "config writes clobber" bug (record 110). Capture still runs at 90.
+- The tablet always reports `transport: "auto"`, also after Harsh chose USB and pressed Apply, and
+  `config.toml` still has `preferred_transport = "auto"` for the tablet. The choice is not reaching
+  the laptop, or a later write clobbers it. At 00:24:52 the link moved USB to Wi-Fi and back within
+  3 s.
+
+## Undo
+
+- Code: `git revert` the commit on `fix/tablet-cursor-default`, or force the old mode with
+  `USCREEN_CURSOR_EVENTS=0` in the service's environment.
+- Nothing was installed or changed on the laptop or the tablet in this record.

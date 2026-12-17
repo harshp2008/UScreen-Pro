@@ -128,6 +128,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [109](/UScreen-Pro/experiments/109-connection-refused-over-wi-fi-secure-wireless-debugging-and-moving-bet/) | "Connection refused" over Wi-Fi, secure wireless debugging, and moving between USB and... | Wi-Fi failed because UScreen never made a Wi-Fi adb link, so the tablet had no tunnel to dial. |
 | [110](/UScreen-Pro/experiments/110-cursor-leftovers-and-lag-on-wi-fi-a-phone-display-stuck-in-a-crash-loo/) | Cursor leftovers and lag on Wi-Fi, a phone display stuck in a crash loop, and a USB... | not recorded |
 | [111](/UScreen-Pro/experiments/111-the-phone-or-tablet-decides-a-disconnect-button-and-safe-wi-fi-for-old/) | The phone or tablet decides, a Disconnect button, and safe Wi-Fi for old devices | not recorded |
+| [112](/UScreen-Pro/experiments/112-the-cursor-leaves-a-copy-of-itself-on-the-tablet-again-and-a-slow-mode/) | The cursor leaves a copy of itself on the tablet again, and a slow mode switch | not recorded |
 
 ## Sources
 

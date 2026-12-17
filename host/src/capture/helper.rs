@@ -117,12 +117,29 @@ impl CaptureManager {
         }
 
         // Mouse cursor mode, read fresh so a GUI change applies at the next respawn.
-        // Default: composited cursor + the boundary-nudge window. Compatibility
-        // mode: composited cursor only (USCREEN_CURSOR_EVENTS=0, no nudge).
+        // Compatibility mode: composited cursor only (USCREEN_CURSOR_EVENTS=0, no nudge).
+        // Otherwise (record 112): when GNOME draws the pointer on its normal hardware cursor
+        // plane, the tablet draws the pointer itself (USCREEN_CURSOR_EVENTS=1). That is the
+        // mode Harsh tested as "like a native display" (record 107, zc1), but until now it was
+        // only ever switched on by hand for test runs, so the installed service fell back to a
+        // cursor burned into the picture, which leaves a copy of the arrow behind when the
+        // pointer leaves the tablet (the compositor repaints nothing on a still output).
+        // An explicit USCREEN_CURSOR_EVENTS in the daemon's environment still wins.
         if crate::config::FileConfig::load().software_cursor {
             cmd.env("USCREEN_CURSOR_EVENTS", "0")
                 .env("USCREEN_BOUNDARY_NUDGE", "0");
             info!("Software mouse cursor (compatibility) mode: boundary nudge disabled");
+        } else if std::env::var_os("USCREEN_CURSOR_EVENTS").is_none() {
+            match compositor_uses_hw_cursor() {
+                Some(true) => {
+                    cmd.env("USCREEN_CURSOR_EVENTS", "1");
+                    info!("Mouse cursor: drawn by the tablet (the compositor uses a hardware cursor, record 112)");
+                }
+                Some(false) => info!(
+                    "Mouse cursor: in the picture (the compositor is forced to software cursors)"
+                ),
+                None => info!("Mouse cursor: in the picture (no GNOME Shell found to ask)"),
+            }
         }
 
         cmd.stdout(Stdio::piped())
@@ -276,6 +293,46 @@ pub(super) fn helper_encodes(cfg: &CaptureConfig) -> bool {
     }
 }
 
+/// Whether this user's GNOME Shell draws the pointer on a hardware cursor plane (record 112).
+/// `Some(false)` when its environment carries `MUTTER_DEBUG_DISABLE_HW_CURSORS` (set and not "0"),
+/// which forces software cursors so the pointer is painted into every output's picture;
+/// `None` when no GNOME Shell of ours is running (another desktop: keep the old default).
+// PLATFORM(gnome): reads gnome-shell's environment from /proc
+fn compositor_uses_hw_cursor() -> Option<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let uid = unsafe { libc::getuid() };
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let dir = entry.path();
+        match std::fs::metadata(&dir) {
+            Ok(m) if m.uid() == uid => {}
+            _ => continue,
+        }
+        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        if comm.trim() != "gnome-shell" {
+            continue;
+        }
+        if let Ok(env) = std::fs::read(dir.join("environ")) {
+            return Some(!environ_forces_sw_cursor(&env));
+        }
+    }
+    None
+}
+
+/// True when a NUL-separated environment block sets `MUTTER_DEBUG_DISABLE_HW_CURSORS` to a
+/// value other than empty or "0" (mutter's own test: the variable is read as a boolean flag).
+fn environ_forces_sw_cursor(env: &[u8]) -> bool {
+    const KEY: &[u8] = b"MUTTER_DEBUG_DISABLE_HW_CURSORS=";
+    env.split(|&b| b == 0).any(|kv| {
+        kv.strip_prefix(KEY)
+            .map(|v| !v.is_empty() && v != b"0")
+            .unwrap_or(false)
+    })
+}
+
 fn helper_has_encoder(path: &std::path::Path) -> bool {
     const MARK: &[u8] = b"USCREEN_CAPS=helper-encode-v1";
     std::fs::read(path)
@@ -296,6 +353,24 @@ mod helper_encode_tests {
         cfg.encoder = "h264_vaapi".into();
         cfg.ten_bit = true; // ignored for H.264; the missing helper is what says no here
         assert!(!helper_encodes(&cfg));
+    }
+
+    #[test]
+    fn software_cursor_flag_is_read_from_the_environment_block() {
+        assert!(environ_forces_sw_cursor(
+            b"HOME=/home/x\0MUTTER_DEBUG_DISABLE_HW_CURSORS=1\0LANG=C\0"
+        ));
+        assert!(!environ_forces_sw_cursor(b"HOME=/home/x\0LANG=C\0"));
+        assert!(!environ_forces_sw_cursor(
+            b"MUTTER_DEBUG_DISABLE_HW_CURSORS=0\0"
+        ));
+        assert!(!environ_forces_sw_cursor(
+            b"MUTTER_DEBUG_DISABLE_HW_CURSORS=\0"
+        ));
+        // A longer name that only starts the same way is not the flag.
+        assert!(!environ_forces_sw_cursor(
+            b"XMUTTER_DEBUG_DISABLE_HW_CURSORS=1\0"
+        ));
     }
 
     #[test]

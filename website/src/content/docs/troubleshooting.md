@@ -143,7 +143,25 @@ Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
   on its next check, about every 6 seconds.
 - **Check:** `adb reverse --list` should list `tcp:8890` and `tcp:8891` for the tablet.
 
-### "Connection refused" or "No link to your PC over Wi-Fi yet" without the cable
+### A copy of the mouse arrow stays on the tablet, or the arrow sticks there
+
+- **Looks like:** you move the mouse off the tablet onto the laptop and an arrow stays behind on the
+  tablet. Fast and medium moves do it, very slow ones don't. USB and Wi-Fi both do it.
+- **Why:** the arrow was drawn into the video picture. With GNOME's normal hardware cursor, hiding the
+  arrow when it leaves the tablet changes nothing in the picture, so no new frame is sent and the
+  tablet keeps the last one, arrow included. Up to record 112 the fix for this (the tablet draws the
+  arrow itself) was only switched on for test runs, never in the installed service.
+- **Check:** `journalctl --user -u uscreen | grep "cursor events"`. `off: cursor composited into the
+  stream` means the arrow is in the picture; `on: cursor left out of the stream` means the tablet
+  draws it.
+- **Fix:** builds from record 112 on pick the tablet-drawn arrow by themselves when GNOME uses its
+  hardware cursor (log line `Mouse cursor: drawn by the tablet`). On an older build, add
+  `Environment=USCREEN_CURSOR_EVENTS=1` in a drop-in under `~/.config/systemd/user/uscreen.service.d/`,
+  then `systemctl --user daemon-reload` and `systemctl --user restart uscreen`. Undo: delete the
+  drop-in and do the same two commands.
+- **Details:** `experiments_and_findings/112_cursor_copy_left_on_the_tablet.md`.
+
+## "Connection refused" or "No link to your PC over Wi-Fi yet" without the cable
 
 - **Looks like:** the stream works over USB but stops when the cable comes out.
 - **Why:** the tablet app always dials `127.0.0.1:8890/8891` on the tablet, which only exist while the
