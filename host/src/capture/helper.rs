@@ -190,7 +190,13 @@ impl CaptureManager {
                     instance, mode_rx,
                 )))
             });
+            // Pointer pictures the helper already sent once (tablet-drawn cursor, experiment 107).
+            let mut cursor_cache = crate::net::cursor::ShapeCache::default();
             while let Ok(Some(line)) = lines.next_line().await {
+                // Cursor events come first: at up to 60 a second they are most of the traffic.
+                if crate::net::cursor::handle_helper_line(instance, &line, &mut cursor_cache) {
+                    continue;
+                }
                 // Without the compositor's answer, the helper watches the X pointer against this
                 // output's rectangle and reports each crossing; the idle-dim timer starts when the
                 // pointer leaves.
@@ -237,6 +243,9 @@ impl CaptureManager {
                 );
                 let _ = mode_tx.send(Some(mode));
             }
+            // The helper is gone: nothing reports the pointer any more, so the tablet must not
+            // keep drawing the last one.
+            crate::net::cursor::hide(instance);
         }));
 
         self.helper_child = Some(child);

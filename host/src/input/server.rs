@@ -269,6 +269,13 @@ impl InputServer {
             };
 
             info!("Input client: {}", peer);
+            // Cursor moves are small messages sent many times a second. With
+            // Nagle on, each one waits for the ACK of the one before, which adb
+            // delays by about 20 to 40 ms (experiment 107). The video socket
+            // already turns it off.
+            if let Err(e) = socket.set_nodelay(true) {
+                warn!("Input client {}: could not turn off Nagle: {}", peer, e);
+            }
             let cfg = config.clone();
             let settings = self.settings_tx.clone();
             let latency = self.latency.clone();
@@ -441,8 +448,48 @@ pub(super) async fn handle_connection(
         .send(Message::Text(first_options.to_string()))
         .await?;
 
+    // Tablet-drawn cursor (experiment 107): the pointer's picture and position, as the helper
+    // reports them. Only an EVDI helper with cursor events on reports anything; otherwise these
+    // never change and the app draws nothing. The current state goes out first, picture before
+    // position, so a tablet that connects mid-session draws the pointer at once.
+    let mut cursor_shape_rx = crate::net::cursor::shape_rx(config.instance);
+    let mut cursor_pos_rx = crate::net::cursor::pos_rx(config.instance);
+    let mut cursor_ids_sent: Vec<u32> = Vec::new();
+    {
+        let shape = cursor_shape_rx.borrow_and_update().clone();
+        let pos = *cursor_pos_rx.borrow_and_update();
+        if shape.visible {
+            let text = crate::net::cursor::shape_json(&shape, &mut cursor_ids_sent);
+            ws_sender.send(Message::Text(text)).await?;
+            ws_sender
+                .send(Message::Text(crate::net::cursor::pos_json(&pos)))
+                .await?;
+        }
+    }
+
     loop {
         let msg = tokio::select! {
+            changed = cursor_shape_rx.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let shape = cursor_shape_rx.borrow_and_update().clone();
+                let text = crate::net::cursor::shape_json(&shape, &mut cursor_ids_sent);
+                if ws_sender.send(Message::Text(text)).await.is_err() {
+                    break;
+                }
+                continue;
+            }
+            changed = cursor_pos_rx.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let pos = *cursor_pos_rx.borrow_and_update();
+                if ws_sender.send(Message::Text(crate::net::cursor::pos_json(&pos))).await.is_err() {
+                    break;
+                }
+                continue;
+            }
             notice = notice_rx.recv() => {
                 match notice {
                     Ok(text) => {
