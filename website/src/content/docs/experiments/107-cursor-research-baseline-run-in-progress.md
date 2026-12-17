@@ -232,3 +232,107 @@ The laptop's helper reported about 56 to 60 cursor moves a second.
 - The whole laptop-to-tablet delay with the new layer, end to end (needs a camera or a shared clock).
 - The test cases: an app with its own cursor picture, a game that hides the cursor, pointer lock,
   full screen on the tablet, S Pen hover, shape changes, crossing between screens.
+
+
+## Round 2: fast moves hopped, frame rate, fake frames, dock (17 Dec 2026, 12:25 to 13:15 IST)
+
+Harsh tried the layer build (239c563-tc4) at 12:23 IST: "a lot more better", but in fast mouse circles
+the tablet arrow "is jumping from one point to another" while the laptop's looks continuous. He also asked
+about one generated ("fake") frame between real video frames, about the 38 to 41 fps he sees, and sent a
+screenshot where a black box seems to clip into his dock.
+
+### Why fast moves hopped
+
+tc6 logs, `sweep.py 16`, 3 windows of 5 s (241, 301, 294 moves):
+
+| | p10 | p50 | p90 | max |
+| --- | --- | --- | --- | --- |
+| gap between moves, on the laptop | 13.3 to 14.4 ms | 16.6 to 16.7 ms | 19.9 to 21.1 ms | 26 to 85 ms |
+| gap between moves, on arrival at the tablet | 0.7 to 1.1 ms | 15.1 to 16.2 ms | 34.9 to 35.6 ms | 46 to 499 ms |
+
+The laptop reports a move about every 16.7 ms (the virtual screen's 60 Hz), but the moves reach the tablet
+in pairs, about every 33 ms. The tablet screen refreshes 90 times a second, so each position also stayed up
+for one or two refreshes, unevenly. Both make a fast circle look like dots.
+
+### Fix: place the cursor at every refresh (7f3f2ee, build tc6, on the tablet from 12:29 IST)
+
+- The host stamps each cursor message with `t`, the time (microseconds) the helper reported the move.
+- `CursorMotion` on the tablet maps those times to its own clock (the smallest arrival gap over the last
+  120 moves), takes the speed from the newest 3 moves, and gives where the pointer will be when the frame
+  shows (20 ms after the refresh starts).
+- Limits: at most 40 ms or 64 host px past the newest move; no guess after a jump of 300 px or a pause of
+  45 ms; the exact position once the pointer stops.
+- `CursorLayer` places the layer from a Choreographer frame callback on one shared `cursor-vsync` thread.
+- In the log, 451 refreshes in 5 s (90 a second), 345 to 347 of them moved the pointer.
+- Off switch: `SMOOTH = false` in `CursorLayer.kt` (one placement per move, as tc4).
+- Replaces `CursorPredictor` from 3ed23c4, which was never put on the tablet.
+- Tests: 9 in `CursorMotionTest`; 61 Android unit tests and 10 host cursor tests pass; clippy clean.
+- Not verified yet: Harsh's feel on tc6.
+
+### Video frame rate: the copy into the GPU is the limit
+
+Live (tc6, 13:00 IST): ffmpeg `h264_vaapi` at `speed=0.677x`, 41 fps, 201 to 203 encoded frames per 5 s,
+ffmpeg 58% CPU, laptop-to-tablet about 75 to 78 ms (p95 87 to 91 ms).
+The helper sends raw NV12 2560x1600 frames (about 6 MB each) through a fifo; ffmpeg copies each into a GPU
+surface (`hwupload`) and encodes with `-async_depth 1`.
+
+Offline tests, 180 grey frames piped in, no files written, with the live stream also running:
+
+| Test | fps |
+| --- | --- |
+| pipe only, no upload | 167 |
+| upload and download only, no encode | 38 |
+| upload + h264_vaapi, async_depth 1 (as live) | 57 |
+| upload + hevc_vaapi, async_depth 1 | 56 |
+| upload + h264_vaapi, async_depth 4 | 74 |
+
+- The pipe is not the problem; the copy of each full frame into the GPU is, and h264 vs hevc makes no
+  difference.
+- `async_depth` above 1 is faster but holds each frame in the encoder until the next one arrives, adding a
+  frame of delay (comment in `capture/spawn.rs`), so it stays at 1.
+- `-low_power 1` (the encoder's fast mode) has no entry point on this GPU for H.264 High
+  (`vainfo`: EncSlice only); the 718 fps run for HEVC failed to open, so it means nothing.
+- The real fix is to hand frames to the GPU without the copy (the helper writing into GPU memory, or
+  uploading only the parts of the screen that changed). That is a larger change to the helper and is not
+  started. Recorded as a to-do.
+
+### Generated ("fake") frames: not done
+
+- An in-between frame needs the next real frame before it can be made, so it adds at least one frame gap
+  (about 25 ms at 40 fps) to the 75 ms there is now, plus the time to make it.
+- Making it needs motion estimation on the tablet's GPU over a 2560x1600 picture every frame, and on a
+  desktop (text, scrolling, windows sliding over each other) it smears and ghosts.
+- It would not make the cursor faster: the cursor is drawn by the tablet at every refresh, apart from the
+  video, since tc6.
+- So: not built. Raising the real frame rate (above) helps more.
+
+### Dock screenshot: not a UScreen bug
+
+- Pixel values in his screenshot: the black box is (17,17,17); the part under the dock is (18,18,18); the dock
+  over the wallpaper is about (44,40,53) where the wallpaper is about (140,122,190).
+- That fits a dock about 79 to 85% opaque in near-black: Dash to Dock `background-opacity` is 0.85,
+  `transparency-mode` DYNAMIC.
+- So the dock is drawn on top, and the black window behind it shows through faintly. Same on the laptop
+  screen. Nothing to fix in UScreen.
+
+### Incident: terminal stopped answering (12:35 to 13:11 IST)
+
+- An offline test wrote 300 raw frames (about 1.8 GB) to `/tmp` and then encoded them twice; from then on
+  every gateway call from that task timed out, even `echo`.
+- The coordinator deleted the file at 12:52; Harsh restarted `open-terminal.service` and `mcp-gateway.service`
+  at 13:11. Later tests were piped, 180 frames, each under `timeout 40`.
+
+### Builds (round 2)
+
+| Build | Version | What changed | uscreen | APK |
+| --- | --- | --- | --- | --- |
+| tc5 | 239c563-tc5 | prediction per move (never on the tablet) | 272985b3 | 22e7d618 |
+| tc6 | 239c563-tc6 | per-refresh placement, host timing | e21fa1fc | 6b7dc00c |
+
+### Still to do
+
+- Harsh's feel on tc6.
+- The test cases: an app with its own cursor picture, a game that hides the cursor, pointer lock,
+  full screen on the tablet, S Pen hover, shape changes, crossing between screens.
+- Frames into the GPU without the copy (helper change), for a real 60 fps.
+- The whole laptop-to-tablet cursor delay, end to end.
