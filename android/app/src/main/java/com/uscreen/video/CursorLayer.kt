@@ -165,6 +165,7 @@ class CursorLayer(private val view: View) : CursorSink {
             }
             val first = motion.at(arrival) == null
             motion.add(x, y, if (hostUs >= 0) hostUs * 1000 else -1, arrival)
+            stats.late(motion.lastLateNs, motion.delayNs)
             if (first || !shown) {
                 // Nothing on screen yet: show it now rather than at the next refresh.
                 drawX = x
@@ -202,7 +203,7 @@ class CursorLayer(private val view: View) : CursorSink {
         synchronized(lock) {
             framePending = false
             val f = motion.at(frameNs) ?: return
-            stats.frame(frameNs, f.x != drawX || f.y != drawY)
+            stats.frame(frameNs, f.x != drawX || f.y != drawY, f.moving)
             if (f.x != drawX || f.y != drawY) {
                 drawX = f.x
                 drawY = f.y
@@ -270,12 +271,16 @@ class CursorLayer(private val view: View) : CursorSink {
 
     /**
      * Logs every 5 seconds, under the tag CursorLayer (`adb logcat -s CursorLayer`), how often moves
-     * came and how evenly, by the tablet's clock and by the computer's, and how many refreshes moved
-     * the pointer. Called under [lock].
+     * came and how evenly, by the tablet's clock and by the computer's, how late they were compared
+     * with the fastest recent move, how long the pointer waits for late moves, and how many refreshes
+     * moved the pointer or left it standing while it was moving. Called under [lock].
      */
     private class MotionStats {
         private val arrivalGaps = ArrayList<Long>()
         private val hostGaps = ArrayList<Long>()
+        private val lates = ArrayList<Long>()
+        private var delayNs = 0L
+        private var framesStill = 0
         private var lastArrival = 0L
         private var lastHostUs = -1L
         private var frames = 0
@@ -290,9 +295,14 @@ class CursorLayer(private val view: View) : CursorSink {
             report(arrival)
         }
 
-        fun frame(frameNs: Long, moved: Boolean) {
+        fun late(lateNs: Long, waitNs: Long) {
+            lates.add(lateNs)
+            delayNs = waitNs
+        }
+
+        fun frame(frameNs: Long, moved: Boolean, moving: Boolean) {
             frames++
-            if (moved) framesMoved++
+            if (moved) framesMoved++ else if (moving) framesStill++
             report(frameNs)
         }
 
@@ -309,12 +319,15 @@ class CursorLayer(private val view: View) : CursorSink {
             if (now - windowStart < 5_000_000_000L) return
             if (arrivalGaps.size > 10) {
                 Log.i(TAG, "moves ${arrivalGaps.size + 1}: gap on arrival ${pct(arrivalGaps)}; " +
-                    "gap on the computer ${pct(hostGaps)}; refreshes $frames, moved the pointer $framesMoved")
+                    "gap on the computer ${pct(hostGaps)}; late ${pct(lates)}; wait %.1f ms; ".format(delayNs / 1e6) +
+                    "refreshes $frames, moved the pointer $framesMoved, stood still while moving $framesStill")
             }
             arrivalGaps.clear()
             hostGaps.clear()
+            lates.clear()
             frames = 0
             framesMoved = 0
+            framesStill = 0
             windowStart = now
         }
     }

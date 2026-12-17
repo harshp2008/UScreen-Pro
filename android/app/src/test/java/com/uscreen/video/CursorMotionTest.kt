@@ -33,7 +33,7 @@ class CursorMotionTest {
 
     @Test
     fun unevenArrivalStillGivesEvenMotion() {
-        val m = CursorMotion(leadNs = 0, maxLeadPx = 1000.0)
+        val m = CursorMotion(leadNs = 0, maxLeadPx = 1000.0, maxDelayNs = 0)
         // Even on the computer (every 16 ms, 10 px), uneven on the network (5, 15, 6 ms late).
         m.add(0, 0, 0, 5 * ms)
         m.add(10, 0, 16 * ms, 31 * ms)
@@ -82,6 +82,48 @@ class CursorMotionTest {
         val f = m.at(15 * ms)!!
         assertEquals(15, f.x)
         assertTrue(f.moving)
+    }
+
+    @Test
+    fun movesArrivingInPairsStillGiveAPointerThatNeverStands() {
+        // The USB link delivers two moves together every 32 ms. The computer saw one every 16 ms.
+        val m = CursorMotion(leadNs = 0)
+        for (k in 0 until 40) {
+            val arrival = 16 * ms * (k or 1) + 5 * ms
+            m.add(10 * k, 0, 16 * ms * k, arrival)
+        }
+        // The wait has grown to cover the late half: 16 ms.
+        assertEquals(16 * ms, m.delayNs)
+        // Refreshes every 11 ms between the last pairs: the pointer moves forward every time.
+        val m2 = CursorMotion(leadNs = 0)
+        var prev = -1
+        var k = 0
+        var frame = 0L
+        while (k < 40) {
+            val arrival = 16 * ms * (k or 1) + 5 * ms
+            while (frame < arrival) {
+                val f = m2.at(frame)
+                if (f != null && k > 20) {
+                    assertTrue("pointer stood still or went back at $frame", f.x > prev)
+                    assertTrue("pointer jumped at $frame", f.x - prev < 20)
+                }
+                if (f != null) prev = f.x
+                frame += 11 * ms
+            }
+            m2.add(10 * k, 0, 16 * ms * k, arrival)
+            if (k and 1 == 0) {
+                k++
+                m2.add(10 * k, 0, 16 * ms * k, arrival)
+            }
+            k++
+        }
+    }
+
+    @Test
+    fun theWaitNeverPassesItsCap() {
+        val m = CursorMotion(maxDelayNs = 10 * ms)
+        for (k in 0 until 20) m.add(k, 0, 16 * ms * k, 16 * ms * k + (if (k % 2 == 0) 50 * ms else 0))
+        assertEquals(10 * ms, m.delayNs)
     }
 
     @Test
