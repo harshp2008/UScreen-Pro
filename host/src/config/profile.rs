@@ -20,6 +20,10 @@ pub struct TabletProfile {
     /// Set only where this device should differ from the global settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fps: Option<u32>,
+    /// The highest refresh rate (Hz) this tablet's panel reports; read from the tablet once and kept here.
+    /// The frame rate is capped at it, since frames beyond the panel's rate are never shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_refresh_hz: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]

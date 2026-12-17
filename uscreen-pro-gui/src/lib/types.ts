@@ -53,6 +53,8 @@ export interface DaemonStatus {
   pid?: number;
   control_connected: boolean;
   host_version: string;
+  /** The settings app's own build; differs from host_version when the two were built apart. */
+  gui_version?: string;
   is_dirty: boolean;
   control_socket: string;
   devices: ConnectedDevice[];
@@ -77,6 +79,8 @@ export interface TabletProfile {
   width?: number;
   height?: number;
   fps?: number;
+  /** Highest refresh rate the tablet's panel reports (Hz), written by the daemon. */
+  max_refresh_hz?: number;
   bitrate?: number;
   quality?: number;
   stream_scale?: number;

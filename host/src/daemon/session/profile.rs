@@ -63,6 +63,27 @@ pub(super) async fn apply_profile_keys(
         }
     }
     s.fps = p.fps.unwrap_or(cfg.fps);
+    // Cap the frame rate at what the tablet's panel can show (a 90 Hz tablet set to 120 fps would only waste encodes).
+    let mut max_hz = p.max_refresh_hz;
+    if max_hz.is_none() && !is_fake_serial(serial) {
+        if let Some(hz) = crate::net::adb::max_refresh_hz(serial).await {
+            max_hz = Some(hz);
+            let mut fresh = FileConfig::load();
+            if let Some(key) = keys.iter().copied().find(|k| fresh.tablets.contains_key(*k)) {
+                if let Some(entry) = fresh.tablets.get_mut(key) {
+                    entry.max_refresh_hz = Some(hz);
+                    let _ = fresh.save();
+                }
+            }
+            info!("Tablet {}: its display supports up to {} Hz", serial, hz);
+        }
+    }
+    if let Some(hz) = max_hz {
+        if s.fps > hz {
+            info!("Frame rate capped at {} fps: the tablet's display supports up to {} Hz (set: {})", hz, hz, s.fps);
+            s.fps = hz;
+        }
+    }
     s.bitrate = p.bitrate.unwrap_or(cfg.bitrate);
     s.quality = p.quality.unwrap_or(cfg.quality);
     s.stream_scale = p.stream_scale.unwrap_or(cfg.stream_scale).max(1);

@@ -232,11 +232,15 @@ export function DeviceSettings({
                 onValueChange={(encoder) => onChange({ encoder })}
               />
             </SettingRow>
-            <SettingRow label="Frame rate" override={ov("fps", g.fps, `${g.fps} fps`)}>
+            <SettingRow
+              label="Frame rate"
+              hint={p.max_refresh_hz ? `This tablet's display goes up to ${p.max_refresh_hz} Hz` : undefined}
+              override={ov("fps", g.fps, `${g.fps} fps`)}
+            >
               <Select
                 label="Frame rate"
-                value={String(p.fps ?? g.fps)}
-                options={FPS}
+                value={String(Math.min(p.fps ?? g.fps, p.max_refresh_hz ?? Infinity))}
+                options={FPS.filter((o) => !p.max_refresh_hz || Number(o.value) <= p.max_refresh_hz)}
                 className="w-28"
                 onValueChange={(v) => onChange({ fps: Number(v) })}
               />

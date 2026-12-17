@@ -127,6 +127,7 @@ static void *writer_thread(void *arg) {
   clock_gettime(CLOCK_MONOTONIC, &next_frame_time);
   int have_frame = 0;
   int frame_generation = -1;
+  struct timespec earliest_fresh = next_frame_time;
 
   while (g_running) {
     int cur_fps = g_throttled ? 1 : (g_fps > 0 ? g_fps : 60);
@@ -146,7 +147,29 @@ static void *writer_thread(void *arg) {
 
     /* 1. Precision sleep until the scheduled frame release time using
      * TIMER_ABSTIME */
-    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_frame_time, NULL);
+    if (g_write_on_fresh && !g_throttled) {
+      /* Exp 107 round 5 (USCREEN_WRITE_ON_FRESH=1): also wake as soon as a fresh frame is
+         published, so it does not wait for the next tick (half a period on average: 5.5 ms at
+         90 fps). Never sooner than 85 % of a period after the previous write: that floor is the
+         anti-burst guard of exp 16, so the rate still cannot exceed the set fps by more than a
+         little. A still screen keeps the tick as before. */
+      pthread_mutex_lock(&g_swap_mutex);
+      while (g_running) {
+        struct timespec now_w;
+        clock_gettime(CLOCK_MONOTONIC, &now_w);
+        if (timespec_diff_ns(&next_frame_time, &now_w) <= 0)
+          break;
+        if (g_latest_valid && timespec_diff_ns(&earliest_fresh, &now_w) <= 0)
+          break;
+        struct timespec until = next_frame_time;
+        if (g_latest_valid && timespec_diff_ns(&earliest_fresh, &until) < 0)
+          until = earliest_fresh;
+        pthread_cond_timedwait(&g_frame_ready, &g_swap_mutex, &until);
+      }
+      pthread_mutex_unlock(&g_swap_mutex);
+    } else {
+      clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_frame_time, NULL);
+    }
     if (!g_running)
       break;
 
@@ -154,6 +177,12 @@ static void *writer_thread(void *arg) {
      */
     struct timespec now_ts;
     clock_gettime(CLOCK_MONOTONIC, &now_ts);
+    if (g_write_on_fresh) {
+      /* The next tick and the earliest next fresh write both count from this wake. */
+      next_frame_time = now_ts;
+      earliest_fresh = now_ts;
+      timespec_add_ns(&earliest_fresh, period_ns * 85 / 100);
+    }
     timespec_add_ns(&next_frame_time, period_ns);
     /* If write took too long or thread was delayed, resync next_frame_time to
      * prevent bursts */
@@ -214,8 +243,12 @@ static void *writer_thread(void *arg) {
        g_idle_keepalive_ms (33ms). */
     long long now_ms_write = now_ms();
     int flush_due = !fresh && g_flush_pending && g_flush_enabled;
+    /* Exp 107 (17 Dec 2026): Max Performance sends every tick of the set fps, not every 16 ms.
+       With 16 ms a 90 fps stream (11.1 ms ticks) sent every second tick on a still screen,
+       about 45-50 frames a second. */
+    long long keepalive_ms = g_idle_keepalive_ms <= 16 ? 0 : g_idle_keepalive_ms;
     if (!fresh && !flush_due &&
-        (now_ms_write - g_last_write_ms) < g_idle_keepalive_ms) {
+        (now_ms_write - g_last_write_ms) < keepalive_ms) {
       g_writer_busy = 0;
       continue;
     }
@@ -273,6 +306,16 @@ static void *writer_thread(void *arg) {
       g_timing_shm->records[idx].t_conv_done_us = (uint64_t)g_write_conv_us;
       g_timing_shm->records[idx].t_fifo_write_us = (uint64_t)t_fifo_done;
       __sync_synchronize();
+    }
+
+    /* With USCREEN_WRITE_ON_FRESH a moving screen is paced by its fresh frames: hold the
+       keepalive tick back to 1.5 periods after a fresh write, so a duplicate does not slip in just
+       before the next fresh frame and push it back by the anti-burst floor. */
+    if (g_write_on_fresh && fresh && remaining == 0) {
+      struct timespec hold;
+      clock_gettime(CLOCK_MONOTONIC, &hold);
+      timespec_add_ns(&hold, period_ns * 3 / 2);
+      next_frame_time = hold;
     }
 
     /* Arm the flush duplicate for an isolated fresh frame (see the comment at

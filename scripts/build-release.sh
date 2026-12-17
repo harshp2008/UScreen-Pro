@@ -34,7 +34,7 @@ distrobox enter "$CONTAINER" -- bash -lc "
   # to come from the target system.
   [ -d target-deb12/evdi-src ] || git clone -q --depth 1 --branch $EVDI_TAG https://github.com/DisplayLink/evdi target-deb12/evdi-src
   make -s -C target-deb12/evdi-src/library >/dev/null
-  gcc -O3 -Ihost/evdi -o target-deb12/evdi_helper host/evdi/evdi_helper.c \\
+  gcc -O3 -Ihost/evdi -DUSCREEN_NO_HELPER_ENCODE -o target-deb12/evdi_helper host/evdi/evdi_helper.c \\
       -Ltarget-deb12/evdi-src/library -levdi -lpthread -Wl,-rpath,'\$ORIGIN'
   touch target-deb12/.build-ok
 "

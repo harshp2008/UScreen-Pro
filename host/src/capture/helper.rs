@@ -83,6 +83,12 @@ impl CaptureManager {
         cmd.args(["--capture-fifo", &fifo]);
         let timing_shm = crate::daemon::runtime::timing_path_for(self.config.instance);
         cmd.args(["--timing-shm", &timing_shm.to_string_lossy()]);
+        // Used only when the helper encodes (USCREEN_HELPER_ENCODE=1): the same constant
+        // quality the ffmpeg path passes as -qp.
+        cmd.env("USCREEN_HELPER_QP", self.config.quality.to_string());
+        // Set explicitly, never inherited, so the helper and spawn_encoder_child agree.
+        let encodes = helper_encodes(&self.config);
+        cmd.env("USCREEN_HELPER_ENCODE", if encodes { "1" } else { "0" });
         if let Some(card) = self.config.card {
             cmd.args(["--card", &card.to_string()]);
         }
@@ -250,5 +256,50 @@ impl CaptureManager {
 
         self.helper_child = Some(child);
         Ok(())
+    }
+}
+
+/// Experiment 107 round 5: whether the EVDI helper encodes H.264 itself (zero-copy path, round 4).
+/// On by default when the encoder is h264_vaapi and the helper binary was built with
+/// libavcodec (it carries the marker string from helper_encode.h). USCREEN_HELPER_ENCODE=0 turns
+/// it off, =1 forces it on. The helper launch and the encoder spawn both ask this, so they can
+/// never disagree about what goes through the FIFO.
+pub(super) fn helper_encodes(cfg: &CaptureConfig) -> bool {
+    // h264_vaapi never streams 10-bit (encoders::uses_ten_bit), so the 10-bit setting is moot here.
+    if cfg.encoder != "h264_vaapi" || super::encoders::uses_ten_bit(&cfg.encoder, cfg.ten_bit) {
+        return false;
+    }
+    match std::env::var("USCREEN_HELPER_ENCODE").as_deref() {
+        Ok("1") => true,
+        Ok(_) => false,
+        Err(_) => helper_has_encoder(&cfg.helper_path),
+    }
+}
+
+fn helper_has_encoder(path: &std::path::Path) -> bool {
+    const MARK: &[u8] = b"USCREEN_CAPS=helper-encode-v1";
+    std::fs::read(path)
+        .map(|b| b.windows(MARK.len()).any(|w| w == MARK))
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod helper_encode_tests {
+    use super::*;
+
+    #[test]
+    fn only_vaapi_h264_can_encode_in_the_helper() {
+        let mut cfg = CaptureConfig::default();
+        cfg.helper_path = std::path::PathBuf::from("/nonexistent/evdi_helper");
+        cfg.encoder = "hevc_vaapi".into();
+        assert!(!helper_encodes(&cfg));
+        cfg.encoder = "h264_vaapi".into();
+        cfg.ten_bit = true; // ignored for H.264; the missing helper is what says no here
+        assert!(!helper_encodes(&cfg));
+    }
+
+    #[test]
+    fn a_missing_helper_has_no_encoder() {
+        assert!(!helper_has_encoder(std::path::Path::new("/nonexistent/evdi_helper")));
     }
 }

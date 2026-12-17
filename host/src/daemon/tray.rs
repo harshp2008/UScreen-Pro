@@ -142,7 +142,7 @@ impl Tray for UScreenTray {
         items.extend([
             MenuItem::Separator,
             CheckmarkItem {
-                label: "Graphics tablet".into(),
+                label: "Graphics tablet mode (pen only, no second screen)".into(),
                 checked: self.pen_only,
                 // Settable with no tablet attached. The mode is a persistent
                 // choice, not an action on a live device: it decides what the
@@ -161,7 +161,7 @@ impl Tray for UScreenTray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Show Window".into(),
+                label: "Show Settings".into(),
                 icon_name: "configure".into(),
                 activate: Box::new(|_: &mut Self| open_settings()),
                 ..Default::default()

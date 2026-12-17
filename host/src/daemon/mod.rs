@@ -397,11 +397,44 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     // The tray's "Graphics tablet" switch asks for a new *global* default here. Only that: a mode
     // change that merely mirrors slot 0 (a tablet's own setting, a per-device override from the GUI)
     // must never be written back as the global default, which is what used to happen.
+    //
+    // Exp 107 (17 Dec 2026): when the connected tablet has its own saved mode, that per-device
+    // mode is what it uses, so changing only the global default did nothing visible (global was
+    // already "stylus", the tablet's own mode "display", and the click was dropped). The switch
+    // now changes the connected tablet's own mode when it has one, and the global default
+    // otherwise (no tablet connected, or the tablet follows the default).
     let (mode_request_tx, mut mode_request_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+    let serial_rx_mode = serial_rx.clone();
     let mode_save_handle = tokio::spawn(async move {
         while let Some(pen_only) = mode_request_rx.recv().await {
             let mut cfg = config::FileConfig::load();
-            if !cfg.set_global_stylus(pen_only) {
+            let want = if pen_only {
+                config::InputMode::Stylus
+            } else {
+                config::InputMode::Display
+            };
+            let connected = serial_rx_mode.borrow().clone();
+            let own = connected
+                .as_ref()
+                .and_then(|s| cfg.tablets.get_mut(s))
+                .filter(|p| p.input_mode.is_some());
+            let changed = match own {
+                Some(p) => {
+                    if p.input_mode == Some(want) {
+                        false
+                    } else {
+                        info!(
+                            "Tray: tablet {} switched to {:?} (its own saved mode)",
+                            connected.as_deref().unwrap_or("?"),
+                            want
+                        );
+                        p.input_mode = Some(want);
+                        true
+                    }
+                }
+                None => cfg.set_global_stylus(pen_only),
+            };
+            if !changed {
                 continue;
             }
             if let Err(e) = cfg.save() {

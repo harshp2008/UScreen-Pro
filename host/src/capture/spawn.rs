@@ -30,9 +30,10 @@ impl CaptureManager {
         // packets into the FIFO as AVI chunks. Nothing is left to encode here, so the child only
         // carries the FIFO to stdout, where read_loop's AVI demuxer reads it as before. The
         // helper reads the same variable from the environment it inherits.
-        if std::env::var("USCREEN_HELPER_ENCODE").as_deref() == Ok("1") && encoder == "h264_vaapi" {
+        // Round 5: on by default when the helper can encode (see helper::helper_encodes).
+        if super::helper::helper_encodes(&self.config) && encoder == "h264_vaapi" {
             let fifo = fifo_path_for(self.config.instance);
-            info!("Encoder runs in the helper (USCREEN_HELPER_ENCODE=1): reading {} directly", fifo);
+            info!("Encoder runs in the helper (zero-copy): reading {} directly", fifo);
             let mut cmd = Command::new("cat");
             cmd.arg(&fifo)
                 .stdout(Stdio::piped())

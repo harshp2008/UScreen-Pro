@@ -56,6 +56,11 @@ export function Health({
           {status.is_dirty && (
             <Badge variant="secondary">dirty</Badge>
           )}
+          {status.gui_version && status.gui_version !== status.host_version && (
+            <span className="w-full font-mono text-xs font-normal text-muted-foreground">
+              settings app {status.gui_version}
+            </span>
+          )}
         </Card>
       </div>
 

@@ -3,7 +3,7 @@
 # Coordinates host daemon compilation, C EVDI helper compilation,
 # Cargo workspace release builds, Android APK builds, and desktop installation.
 
-.PHONY: all build build-helper install clean run android adb edid status stop list dist dist-local setup-system publish release-metadata
+.PHONY: update all build build-helper install clean run android adb edid status stop list dist dist-local setup-system publish release-metadata
 
 VERSION = 1.2.12
 
@@ -27,10 +27,17 @@ export GIT_VERSION_STRING := $(GIT_VERSION)
 all: build android
 	@echo "✓ Synchronized unified build complete: v$(GIT_VERSION_STRING)"
 
+## update: Build and install everything with one version (desktop app, daemon, helper, tablet APK),
+##   restart the daemon, and wait until the connected tablet has updated itself to the same version.
+update:
+	./build-all.sh
+
 ## build-helper: Compile C EVDI helper with O3 optimization and link with libevdi/X11
 ## (host/evdi/evdi_helper.c #includes host/evdi/helper_*.h, so it is still one translation unit)
+## With libavcodec-dev and libva-dev installed it can also encode itself (USCREEN_HELPER_ENCODE=1); without them it builds as before.
 build-helper:
-	$(CC) -O3 -o host/evdi/evdi_helper host/evdi/evdi_helper.c /lib/libevdi.so.1 -lpthread -lX11 -lXrandr -Ihost/evdi
+	$(CC) -O3 -o host/evdi/evdi_helper host/evdi/evdi_helper.c /lib/libevdi.so.1 -lpthread -lX11 -lXrandr -Ihost/evdi \
+	  $$(pkg-config --cflags --libs libavcodec libavutil libva 2>/dev/null || echo -DUSCREEN_NO_HELPER_ENCODE)
 	mkdir -p target/release target/debug $(BIN_DIR)
 	rm -f target/release/evdi_helper $(BIN_DIR)/evdi_helper
 	cp host/evdi/evdi_helper target/release/evdi_helper

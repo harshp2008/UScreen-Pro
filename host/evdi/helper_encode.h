@@ -22,6 +22,12 @@
  * Threads: the writer thread opens and uses the encoder. The event thread tears it down on a mode
  * change, before it frees the buffers the surfaces point into. g_enc_mutex serialises the two.
  */
+/* Builds without libavcodec/libva (the portable release tarball) define USCREEN_NO_HELPER_ENCODE:
+   the helper then always sends raw NV12 and ffmpeg encodes, as before round 4. */
+#ifndef USCREEN_NO_HELPER_ENCODE
+/* Read by the daemon (capture/helper.rs, helper_encodes) to know this helper can encode, so
+   helper encoding can be the default without running the helper first. */
+__attribute__((used)) static const char uscreen_caps_marker[] = "USCREEN_CAPS=helper-encode-v1";
 // PLATFORM(linux): libva + libavcodec (h264_vaapi)
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
@@ -295,6 +301,24 @@ static int enc_encode(unsigned char *buf, int w, int h, unsigned char *bufs[ENC_
   pthread_mutex_unlock(&g_enc_mutex);
   return ret;
 }
+
+#else /* USCREEN_NO_HELPER_ENCODE: same names, nothing encodes here */
+#define ENC_SURFACES 3
+static int g_enc_enabled = 0;
+static int g_enc_qp = 24;
+static pthread_mutex_t g_enc_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int g_enc_zero_copy = 0;
+static volatile int g_enc_force_idr = 1;
+static volatile int g_enc_reset_pending = 0;
+static long long g_enc_n = 0, g_enc_sum_us = 0, g_enc_bytes = 0, g_enc_copied_n = 0;
+static void enc_destroy_locked(void) {}
+static void enc_destroy(void) {}
+static int enc_encode(unsigned char *buf, int w, int h, unsigned char *bufs[ENC_SURFACES],
+                      int (*emit)(const uint8_t *, int)) {
+  (void)buf; (void)w; (void)h; (void)bufs; (void)emit;
+  return -1;
+}
+#endif
 
 /* The bytes the daemon's AVI demuxer skips to: everything up to and including "movi". */
 static const unsigned char k_avi_head[] = "RIFF\xff\xff\xff\xff"
