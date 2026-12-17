@@ -127,8 +127,9 @@ impl StreamServer {
             let token = self.config.token.clone();
             let sd = self.shutdown.clone();
             let idr_wanted = self.idr_wanted.clone();
+            let moved = crate::net::handover::subscribe(self.config.video_port);
             tokio::spawn(async move {
-                if let Err(e) = Self::handle_client(socket, rx, cc, token, sd, idr_wanted).await {
+                if let Err(e) = Self::handle_client(socket, rx, cc, token, sd, idr_wanted, moved).await {
                     warn!("Client {} disconnected: {}", peer, e);
                 }
                 info!("Client {} session ended", peer);
@@ -146,7 +147,9 @@ impl StreamServer {
         token: Option<String>,
         mut shutdown: Option<watch::Receiver<bool>>,
         idr_wanted: Arc<AtomicBool>,
+        mut moved: watch::Receiver<u64>,
     ) -> Result<()> {
+        moved.borrow_and_update();
         // Disable Nagle's algorithm for lower latency
         socket.set_nodelay(true)?;
 
@@ -218,7 +221,14 @@ impl StreamServer {
         let mut dropped: u64 = 0;
 
         loop {
-            let first = match Self::recv_or_shutdown(&mut rx, shutdown.as_mut()).await {
+            let next = tokio::select! {
+                r = Self::recv_or_shutdown(&mut rx, shutdown.as_mut()) => r,
+                _ = moved.changed() => {
+                    info!("Video client closed: the tablet moved to another link (record 109)");
+                    return Ok(());
+                }
+            };
+            let first = match next {
                 Some(r) => match r {
                     Ok(d) => d,
                     Err(broadcast::error::RecvError::Lagged(n)) => {

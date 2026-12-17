@@ -4,6 +4,7 @@
 //! - [`pairing`]: wireless pairing and the legacy `adb tcpip` fallback.
 //! - [`installer`]: the queue that installs the bundled APK on tablets.
 //! - [`stream`]: the loopback video socket.
+//! - [`handover`]: moving a live session between USB and Wi-Fi (record 109).
 //! - [`notices`]: one-shot status messages pushed to the tablet over the input socket.
 //! - [`cursor`]: the pointer's position and picture, forwarded for the tablet to draw (experiment 107).
 //!
@@ -11,6 +12,7 @@
 
 pub mod adb;
 pub mod cursor;
+pub mod handover;
 pub mod installer;
 pub mod notices;
 pub mod pairing;

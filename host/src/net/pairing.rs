@@ -124,6 +124,73 @@ pub async fn get_device_wlan_ip(serial: &str) -> Option<String> {
     None
 }
 
+/// Make a plain (non-TLS) adb-over-Wi-Fi link for `serial` at `ip`, so the tablet keeps a
+/// standby route when the cable comes out (record 109).
+///
+/// Android 11+ wireless debugging needs either mDNS (broken on some laptops) or a TLS port that
+/// only exists while the tablet's Wireless debugging screen has started it. `adb tcpip` works
+/// on every version and lasts until the tablet reboots. It restarts adbd, which drops the USB
+/// link for about a second, so it runs only when nothing listens yet, at most once per
+/// [`crate::net::handover`] rearm gap per device. adb still needs this laptop's key to be
+/// authorised on the tablet; the link is not encrypted (same as `uscreen wifi`).
+async fn ensure_standby_wifi(
+    serial: &str,
+    ip: &str,
+    cfg: &mut crate::config::FileConfig,
+) -> Result<Option<String>> {
+    use crate::net::handover::{may_rearm, port_open, STANDBY_PORT};
+    let port = STANDBY_PORT;
+    let endpoint = format!("{}:{}", ip, port);
+    if !port_open(ip, port).await {
+        let prop = tokio::process::Command::new("adb")
+            .args(["-s", serial, "shell", "getprop", "service.adb.tcp.port"])
+            .output()
+            .await
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        if prop == port.to_string() {
+            warn!(
+                "[HANDOVER] {} says adb listens on port {}, but {} cannot be reached from this laptop \
+                 (another network, or the router keeps devices apart). No standby Wi-Fi link.",
+                serial, port, endpoint
+            );
+            return Ok(None);
+        }
+        if !may_rearm(serial) {
+            info!("[HANDOVER] standby Wi-Fi for {} tried less than 10 minutes ago; not restarting adbd again yet", serial);
+            return Ok(None);
+        }
+        info!(
+            "[HANDOVER] no Wi-Fi adb link for {}; turning on adb over Wi-Fi at {} (the USB link restarts for about a second)",
+            serial, endpoint
+        );
+        enable_legacy_tcpip(serial, port).await?;
+        let mut up = false;
+        for _ in 0..10 {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            if port_open(ip, port).await {
+                up = true;
+                break;
+            }
+        }
+        if !up {
+            warn!("[HANDOVER] {} did not open {} after adb tcpip", serial, endpoint);
+            return Ok(None);
+        }
+    }
+    let _ = tokio::process::Command::new("adb")
+        .args(["connect", &endpoint])
+        .output()
+        .await;
+    let profile = cfg.tablets.entry(serial.to_string()).or_default();
+    if profile.wifi_address.as_deref() != Some(endpoint.as_str()) {
+        profile.wifi_address = Some(endpoint.clone());
+        let _ = cfg.save();
+    }
+    info!("[HANDOVER] standby Wi-Fi link ready for {}: {}", serial, endpoint);
+    Ok(Some(endpoint))
+}
+
 /// Version-aware automatic provisioning pipeline called when a device connects via USB.
 /// - If API >= 30: Enables wireless debugging if disabled, and attempts mDNS TLS discovery.
 /// - If API < 30: Gates on allow_legacy_fallback and allocates a unique non-colliding port.
@@ -204,15 +271,28 @@ pub async fn provision_wifi_for_device(
                     .output()
                     .await;
                 return Ok(Some(endpoint));
-            } else if let Some(ref remembered) = profile.wifi_address.clone() {
-                // If not found immediately via mDNS, use remembered TLS address if matching IP
-                if remembered.starts_with(&ip) {
-                    let _ = tokio::process::Command::new("adb")
-                        .args(["connect", remembered])
-                        .output()
-                        .await;
-                    return Ok(Some(remembered.clone()));
+            }
+            // No mDNS answer (it never answers on some laptops) — try the remembered address,
+            // but only if something is really listening there. Record 109: the old code
+            // returned it untested, so a stale address left the tablet with no Wi-Fi link.
+            let remembered = cfg
+                .tablets
+                .get(serial)
+                .and_then(|p| p.wifi_address.clone())
+                .filter(|r| r.rsplit_once(':').map(|(h, _)| h == ip).unwrap_or(false));
+            if let Some(ref r) = remembered {
+                if let Some((_, port)) = r.rsplit_once(':').and_then(|(h, p)| Some((h, p.parse::<u16>().ok()?))) {
+                    if crate::net::handover::port_open(&ip, port).await {
+                        let _ = tokio::process::Command::new("adb")
+                            .args(["connect", r])
+                            .output()
+                            .await;
+                        return Ok(Some(r.clone()));
+                    }
                 }
+            }
+            if cfg.seamless_handover {
+                return ensure_standby_wifi(serial, &ip, cfg).await;
             }
         }
         Ok(None)

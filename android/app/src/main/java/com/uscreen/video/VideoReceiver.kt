@@ -687,7 +687,7 @@ class VideoReceiver {
                 if (isRunning) {
                     Log.w(TAG, "Connection refused: ${e.message}")
                     onDisconnected?.invoke()
-                    onDiagnosticUpdate?.invoke("Connection refused. Is UScreen running on your PC?")
+                    onDiagnosticUpdate?.invoke("Connection refused: no link to your PC yet. Retrying…")
                     delay(ReconnectPolicy.RETRY_INTERVAL_MS)
                 }
             } catch (e: Exception) {

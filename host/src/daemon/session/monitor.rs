@@ -39,6 +39,9 @@ pub async fn adb_monitor(
     let mut polls_since_check: u32 = 0;
     /// The app on the tablet is checked every this many polls.
     const APP_CHECK_EVERY: u32 = 2;
+    /// The standby Wi-Fi link is checked every this many app checks (about a minute).
+    const STANDBY_CHECK_EVERY: u32 = 10;
+    let mut standby_checks: u32 = STANDBY_CHECK_EVERY - 1;
     let mut extras: HashMap<String, ExtraSession> = HashMap::new();
     let mut hw_cache: HashMap<String, String> = HashMap::new();
     let mut offline_since: HashMap<String, Instant> = HashMap::new();
@@ -168,6 +171,17 @@ pub async fn adb_monitor(
                         if best_dev.transport == Transport::Usb {
                             auto_provision_wifi(&best_dev.serial).await;
                         }
+                        // Record 109: sockets opened over the old link outlive its tunnel.
+                        // If that link still works, close them so the app comes back here.
+                        let old_alive = all_devices
+                            .iter()
+                            .any(|d| d.serial == slot_0_active_serial && d.state == "device");
+                        if old_alive && current_file_cfg.seamless_handover {
+                            crate::net::handover::move_clients(
+                                &[video_port, input_port],
+                                &format!("slot 1 moved {} -> {}", slot_0_active_serial, best_dev.serial),
+                            );
+                        }
                     }
                     slot_0_active_serial = best_dev.serial.clone();
                     slot_0_transport = best_dev.transport;
@@ -223,6 +237,17 @@ pub async fn adb_monitor(
                         .await;
                         if best_dev.transport == Transport::Usb {
                             auto_provision_wifi(&best_dev.serial).await;
+                        }
+                        // Record 109: sockets opened over the old link outlive its tunnel.
+                        // If that link still works, close them so the app comes back here.
+                        let old_alive = all_devices
+                            .iter()
+                            .any(|d| d.serial == sess.active_serial && d.state == "device");
+                        if old_alive && current_file_cfg.seamless_handover {
+                            crate::net::handover::move_clients(
+                                &[sess.video_port, sess.input_port],
+                                &format!("extra slot moved {} -> {}", sess.active_serial, best_dev.serial),
+                            );
                         }
                     }
                     sess.active_serial = best_dev.serial.clone();
@@ -633,6 +658,30 @@ pub async fn adb_monitor(
                                 tokio::process::Command::new("adb").args(["connect", &target]).output(),
                             ).await;
                         });
+                    }
+                }
+
+                // Standby Wi-Fi watchdog (record 109): while slot 1 streams over USB, make sure a
+                // Wi-Fi link to the same tablet exists, so pulling the cable is a ~1 s switch and
+                // not "Connection refused". Checked about once a minute; the adb tcpip step inside
+                // is rate limited to once per 10 minutes per device.
+                standby_checks += 1;
+                if standby_checks >= STANDBY_CHECK_EVERY {
+                    standby_checks = 0;
+                    if file_cfg.seamless_handover
+                        && slot_0_transport == Transport::Usb
+                        && !slot_0_active_serial.is_empty()
+                        && !is_fake_serial(&slot_0_active_serial)
+                        && !paused_serials.contains(&slot_0_active_serial)
+                    {
+                        if let Some(ref hw) = slot_0_hw {
+                            let has_wifi = all_devices.iter().any(|d| {
+                                d.hw_id == *hw && d.transport == Transport::Network && d.state == "device"
+                            });
+                            if !has_wifi {
+                                auto_provision_wifi(&slot_0_active_serial).await;
+                            }
+                        }
                     }
                 }
 

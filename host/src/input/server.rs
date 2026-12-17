@@ -455,6 +455,8 @@ pub(super) async fn handle_connection(
     let mut cursor_shape_rx = crate::net::cursor::shape_rx(config.instance);
     let mut cursor_pos_rx = crate::net::cursor::pos_rx(config.instance);
     let mut cursor_ids_sent: Vec<u32> = Vec::new();
+    let mut moved = crate::net::handover::subscribe(config.port);
+    moved.borrow_and_update();
     {
         let shape = cursor_shape_rx.borrow_and_update().clone();
         let pos = *cursor_pos_rx.borrow_and_update();
@@ -469,6 +471,10 @@ pub(super) async fn handle_connection(
 
     loop {
         let msg = tokio::select! {
+            _ = moved.changed() => {
+                info!("Input client closed: the tablet moved to another link (record 109)");
+                break;
+            }
             changed = cursor_shape_rx.changed() => {
                 if changed.is_err() {
                     break;
