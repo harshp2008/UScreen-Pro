@@ -23,7 +23,10 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
         {
             if let Some(p) = cfg.tablets.get_mut(&serial) {
                 if let Some(addr) = p.wifi_address.take() {
-                    let _ = Command::new("adb").args(["disconnect", &addr]).output().await;
+                    let _ = Command::new("adb")
+                        .args(["disconnect", &addr])
+                        .output()
+                        .await;
                     let _ = Command::new("adb")
                         .args(["-s", &serial, "usb"])
                         .output()

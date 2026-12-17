@@ -19,8 +19,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tracing::{info, warn};
 use tokio::process::Command;
+use tracing::{info, warn};
 
 /// What the device said about being used as a display.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +110,9 @@ pub async fn query(serial: &str) -> Consent {
     );
     let out = tokio::time::timeout(
         Duration::from_secs(4),
-        Command::new("adb").args(["-s", serial, "shell", &cmd]).output(),
+        Command::new("adb")
+            .args(["-s", serial, "shell", &cmd])
+            .output(),
     )
     .await;
     let answer = match out {
@@ -121,7 +123,10 @@ pub async fn query(serial: &str) -> Consent {
                 .ok()
                 .and_then(|c| c.get(serial).map(|e| e.0))
                 .unwrap_or(Consent::Legacy);
-            warn!("Could not ask {} whether it may be used as a display; keeping {:?}", serial, prev);
+            warn!(
+                "Could not ask {} whether it may be used as a display; keeping {:?}",
+                serial, prev
+            );
             prev
         }
     };
@@ -169,7 +174,10 @@ mod tests {
             parse_answer("Broadcasting: Intent\nBroadcast completed: result=-1, data=\"allow\"\n"),
             Consent::Allow
         );
-        assert_eq!(parse_answer("Broadcast completed: result=0, data=\"ask\""), Consent::Ask);
+        assert_eq!(
+            parse_answer("Broadcast completed: result=0, data=\"ask\""),
+            Consent::Ask
+        );
         assert_eq!(
             parse_answer("Broadcast completed: result=0, data=\"stopped\""),
             Consent::Stopped
@@ -178,9 +186,15 @@ mod tests {
 
     #[test]
     fn no_receiver_is_legacy() {
-        assert_eq!(parse_answer("Broadcast completed: result=0\n"), Consent::Legacy);
+        assert_eq!(
+            parse_answer("Broadcast completed: result=0\n"),
+            Consent::Legacy
+        );
         assert_eq!(parse_answer(""), Consent::Legacy);
-        assert_eq!(parse_answer("Broadcast completed: result=0, data=\"x\""), Consent::Legacy);
+        assert_eq!(
+            parse_answer("Broadcast completed: result=0, data=\"x\""),
+            Consent::Legacy
+        );
     }
 
     #[test]

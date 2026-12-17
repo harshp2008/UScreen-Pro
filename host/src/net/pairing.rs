@@ -43,8 +43,16 @@ pub fn allocate_unique_legacy_port(existing_ports: &[u16]) -> u16 {
 pub fn legacy_ports_in_use(cfg: &crate::config::FileConfig) -> Vec<u16> {
     let mut ports = Vec::new();
     let top = Some(cfg.wifi_address.clone()).filter(|a| !a.trim().is_empty());
-    for addr in cfg.tablets.values().filter_map(|p| p.wifi_address.clone()).chain(top) {
-        if let Some(port) = addr.rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()) {
+    for addr in cfg
+        .tablets
+        .values()
+        .filter_map(|p| p.wifi_address.clone())
+        .chain(top)
+    {
+        if let Some(port) = addr
+            .rsplit_once(':')
+            .and_then(|(_, p)| p.parse::<u16>().ok())
+        {
             ports.push(port);
         }
     }
@@ -68,7 +76,12 @@ pub fn warn_legacy_once(cfg: &mut crate::config::FileConfig, key: &str) -> bool 
     profile.legacy_warning_shown = Some(true);
     warn!("{} ({})", LEGACY_WARNING, key);
     let _ = std::process::Command::new("notify-send")
-        .args(["-a", "UScreen", "UScreen: unencrypted Wi-Fi link", LEGACY_WARNING])
+        .args([
+            "-a",
+            "UScreen",
+            "UScreen: unencrypted Wi-Fi link",
+            LEGACY_WARNING,
+        ])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn();
