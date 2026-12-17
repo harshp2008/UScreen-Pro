@@ -164,3 +164,71 @@ To go back: stop the test build and start the owner's own build. The version che
 
 - `experiments_and_findings/107_cursor_research_baseline.md`
 - `host/src/capture/helper.rs` (the `software_cursor` setting)
+
+
+## Why the tablet-drawn cursor felt laggy, and the fixes (17 Dec 2026, 11:45 to 12:15 IST)
+
+Harsh tested the first tablet-drawn cursor build (8a14e40-tc1) at 11:43 IST: "smooth, but laggy".
+After the first fix he said it was still "slightly less responsive than my main laptop".
+Branch `feat/tablet-drawn-cursor` in the worktree `UScreen-tabletcursor-wt`. Nothing pushed.
+His own binaries (`~/.local/bin/uscreen` 6bc9cfef, `evdi_helper` ed013fa8) and APK (38cf10ec) were not touched.
+Every test build ran as a transient `systemd-run --user` unit from `~/.local/share/uscreen-research/107/build-*`.
+
+Moves were made with a virtual mouse (python evdev, `sweep.py`): a square of 4 px steps every 8 ms.
+The laptop's helper reported about 56 to 60 cursor moves a second.
+
+### Cause 1: Nagle on the input socket (fixed in 239c563)
+
+- The video socket (8890) had TCP_NODELAY; the input socket (8891), which now carries the cursor moves, did not.
+- Nagle holds a small message until the previous one is ACKed; adb delays ACKs.
+- `ss -ti` on loopback before the fix: rtt 23.7 ms (var 11.9 ms); 686,974 bytes in 1,457 segments.
+- After `set_nodelay(true)`: 138,273 bytes in 880 segments for 820 moves and 57 shape sets; each move goes out at once.
+- Undo: revert 239c563.
+
+### Cause 2: the cursor was drawn as part of the app window
+
+- Tablet framestats (SM-X616B, 90 Hz, Skia OpenGL), last 120 frames, cursor drawn by `CursorOverlayView`:
+  - frame start to screen: p50 33.3 ms, p90 44.3 ms;
+  - gap between app frames: p50 33 ms, so about 30 redraws a second for 60 moves;
+  - UI thread p50 5.4 ms; gfxinfo: 62% janky frames.
+- Each move made the app redraw a full-screen window, and the screen saw at most about 30 of the 60 moves.
+
+### Fix: a layer of its own (3ed23c4)
+
+- `CursorLayer` (Android 13+) puts the pointer on a small `SurfaceControl` layer above the window
+  (`rootSurfaceControl.buildReparentTransaction`, layer `Int.MAX_VALUE`).
+- A move only changes the layer's position (`Transaction.setPosition`); the picture is drawn once per shape.
+- SurfaceFlinger dump: `[BBQ] uscreen-cursor`, 64x64, composition DEVICE, so it is a hardware overlay plane
+  and the app does not redraw at all.
+- Older tablets keep `CursorOverlayView`.
+- Measurement (tc3, tc4): position-only transactions come back with no present fence and latch -1
+  (300 of 300 moves), so the time to screen can't be read directly.
+  Move arrival to the compositor's completed callback (tc4, 3 windows of 250 to 301 moves):
+  p50 13.0 ms, p90 17.9 to 18.3 ms, max 25.5 to 29.5 ms.
+  The screen shows it at most one refresh (11 ms) after that.
+- So the tablet's part fell from about 33 to 44 ms plus the wait for a redraw, to about 13 to 24 ms.
+
+### Fix: prediction (3ed23c4, build tc5, ready, not yet on the tablet)
+
+- `CursorPredictor` draws the pointer 16 ms (about one move) ahead of the last move, from a smoothed speed.
+- No lead after a pause over 50 ms or a jump over 300 host px; the lead is capped at 48 host px.
+- When no move comes for 34 ms, the pointer settles exactly where the computer has it.
+- Off switch: `PREDICT = false` in `CursorLayer.kt`.
+- 7 unit tests in `CursorPredictorTest`; all 59 Android unit tests pass.
+
+### Builds
+
+| Build | Version | What changed | uscreen | APK |
+| --- | --- | --- | --- | --- |
+| tc1 | 8a14e40-tc1 | tablet-drawn cursor in the app window | 07daca87 | 44b950ba |
+| nodelay | 8a14e40-tc1 | + TCP_NODELAY on input | 065e667c | (tc1) |
+| tc2 | 239c563-tc2 | + own layer | b7ec6533 | cf0d5294 |
+| tc4 | 239c563-tc4 | + timing log | | |
+| tc5 | 239c563-tc5 | + prediction | 272985b3 | 22e7d618 |
+
+### Not verified yet
+
+- Harsh's feel on the layer build (tc4) and on prediction (tc5).
+- The whole laptop-to-tablet delay with the new layer, end to end (needs a camera or a shared clock).
+- The test cases: an app with its own cursor picture, a game that hides the cursor, pointer lock,
+  full screen on the tablet, S Pen hover, shape changes, crossing between screens.
