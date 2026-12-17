@@ -784,6 +784,47 @@ Read over D-Bus (`com.canonical.dbusmenu.GetLayout`) and clicked with `Event ...
 - The site is published at https://harshp2008.github.io/UScreen-Pro/ by the Docs workflow on a push
   to `main` only. Nothing was pushed, so the online copy does not have these pages yet.
 
+### Install (17:12–17:26 IST, version `d5eea79`)
+
+Backups first, in `~/.local/share/uscreen-backups/before-install-1712/`: the old `uscreen`,
+`evdi_helper`, `uscreen-pro-gui` and `app-debug.apk` (all `f99fb67`, 24 Nov), the old
+`uscreen.service`, its drop-in folder (`10-compositor-safety.conf`, `override.conf`) and
+`config.toml`.
+
+Steps, from the worktree `UScreen-zerocopy-wt`, branch `exp/zero-copy-encode`:
+
+1. `make update` (with `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`, `CARGO_BUILD_JOBS=2`,
+   `nice -n 19 ionice -c 3`). Log: `~/.local/share/uscreen-research/107/install/make-update.log`.
+2. Service: copied the repo's `scripts/uscreen.service` over the installed one (the installed one
+   still had the old Documentation link and the `ExecStop` that round 1.2.18 removed), deleted the
+   stale `override.conf`, then `systemctl --user daemon-reload`, `reset-failed`, `start`.
+
+Problems met on the way, and what fixed them:
+
+| Problem | Cause | Fix |
+| :-- | :-- | :-- |
+| Gradle: "SDK location not found" | `android/local.properties` is git-ignored, so a new worktree has none | copied it from another worktree (`sdk.dir=~/Android/Sdk`) |
+| GUI step: `sh: 1: tauri: not found` | the worktree's `uscreen-pro-gui` had no `node_modules` | linked the main checkout's `node_modules` for the build (its `package.json` and `package-lock.json` are byte-identical), removed the link afterwards |
+| An extra build step I tried made two empty folders and removed `target/release/evdi_helper` | `BIN_DIR` in the Makefile breaks on the space in `GITHUB PROJECTS` | removed the step (step `[1b/4]` already builds and installs the helper) and the two empty folders |
+| `uscreen.service` failed with `status=203/EXEC` | `override.conf` (4 Nov) pointed at `UScreen/target/release/uscreen`, which no longer exists | deleted it; see the troubleshooting page |
+
+Results, read at 17:24–17:26 IST:
+
+- `uscreen --version` and `VERSION` over the control socket: `d5eea79`. The settings window was
+  reopened by `make update`; its version check printed "desktop app + daemon: d5eea79".
+- `uscreen.service` active, no `203/EXEC`; the helper runs from `~/.local/bin/evdi_helper` at 90 fps.
+- The tablet connected over USB, the daemon saw `c1513bd-tc8 != d5eea79` and updated the tablet app
+  in 27 s ("updated c1513bd-tc8 -> d5eea79"); the tablet then reported `d5eea79`.
+- Log: zero-copy encode (`h264_vaapi 2560x1600 qp 24 at 90 fps`, 0 frames copied, about 5.1 ms per
+  frame), send-on-fresh with an 85 % floor, pen and touch mapped to DVI-I-1.
+- `LATENCY 1`: 85 samples in the second, true end-to-end p50 30.8 ms, p95 33.7 ms.
+- Tray over D-Bus: "Tablet connected", Screen ticked, Touchpad, Graphics tablet, "Pen: Mouse"
+  hidden, Show Settings, Stop Daemon (Quit).
+
+To roll back: stop `uscreen.service`, copy the files in `before-install-1712/` back to
+`~/.local/bin/`, `~/.local/share/uscreen/` and `~/.config/systemd/user/` (all but `override.conf`, which is the broken one), then
+`systemctl --user daemon-reload` and start it; the daemon reinstalls the old tablet app by itself.
+
 ### Today's full chain (17 Dec 2026)
 
 1. **Shell freezes (00:30–01:40 IST).** gnome-shell had grown to 2.1 GB in 4.5 days. Cause found in
