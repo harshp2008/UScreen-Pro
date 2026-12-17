@@ -386,3 +386,68 @@ Synthetic sweep (`sweep2.py`: STEP px per mouse event at 125 Hz, square loop, 11
 - If it feels behind, the wait share (`DELAY_QUANTILE`, 0.9) can come down, at the cost of some stalls.
 - **Removing the pairs at the source** needs the cursor off the adb link, for example a direct Wi-Fi or USB-network socket. Not started.
 - 2–4% of refreshes still stand still while moving (8–20 of 452).
+
+## Round 4: frame rate to 60, encode without the GPU copy (17 Dec 2026, 14:10–14:57 IST)
+
+Harsh (08:58 UTC) on tc8: "It's much smoother. But still 41 frames per second... My current laptop is 60 frames per second and this one is 41 frames per second with a little bit of delay, but that's microscopic."
+
+### Measured on tc8 first (`fps_measure.sh`: mpv `testsrc2` 1000x700 at 60 fps on the tablet, 10 s sample)
+
+| Profile | Screen | Grabs/s | Frames sent/s | TRUE E2E | Notes |
+| --- | --- | --- | --- | --- | --- |
+| power-saver | moving | 58–59 | ~56–57 | 76–88 ms | encode 39–48 ms of it |
+| power-saver | still | 0 | 30 (keepalive 33 ms) | ~76 ms | |
+| balanced | moving | 58–59 | ~57 | 69–72 ms | grab and convert halved |
+| performance + `--max-performance` | still | 0 | ~56 | | keepalive 16 ms |
+| performance + `--max-performance` | moving | 39–58 | unstable | 63–119 ms, p95 to 160 | rejected |
+
+- **Why the counter read 30–41:** moving only the mouse changes nothing in the video now (the arrow is the tablet's own layer), so the stream sends keepalive frames at 30 a second. ffmpeg's "fps=" is an average since start.
+- **What caps it:** every frame goes into the FIFO as 6 MB of raw NV12, and ffmpeg copies it into a GPU surface (`hwupload`, about 10–11 ms) before encoding. ffmpeg CLI: 68 fps with upload, 243 fps when the frame is uploaded once.
+
+### Copy-free encode bench (`zc/zcbench.c`, libavcodec h264_vaapi, 2560x1600)
+
+| Mode | fps flat out | Copy | Frame ready → packet avg | Paced 60 fps |
+| --- | --- | --- | --- | --- |
+| upload (today) | 64.7 | 9.9 ms | 15.5 ms | 15.8 ms |
+| userptr (copy-free) | 183.5 | none | 5.5 ms (p95 5.7) | 5.8 ms |
+
+No frame was held back in either mode. The two bitstreams were byte-identical (md5 `f47604f250bcc11c25c1f02a14dfae1c`).
+
+Ruled out: `h264_qsv` won't open (no runtime installed); `/dev/udmabuf` is root:kvm; `-low_power 1` isn't supported for H.264 here.
+
+### The change (branch `exp/zero-copy-encode`, commit `684801a`, off tc8 `c1513bd`, not pushed)
+
+- With `USCREEN_HELPER_ENCODE=1`, `evdi_helper` wraps its three NV12 buffers once as VA surfaces (`VA_SURFACE_ATTRIB_MEM_TYPE_USER_PTR`; buffers now page aligned). libavcodec h264_vaapi encodes straight from them. Settings match the ffmpeg path: CQP qp 24 (`USCREEN_HELPER_QP`), no B-frames, keyframe every second, BT.709 tags, low delay. Every FIFO open forces a keyframe.
+- The helper writes the packets into the FIFO as AVI `00dc` chunks behind a small AVI header. The daemon (`spawn.rs`) then runs `cat <fifo>` instead of ffmpeg, so `read_loop`, the AVI demuxer and the supervisor are unchanged.
+- If a buffer can't be wrapped, the helper falls back to copying into the GPU (logged as "copy"). A mode change tears the encoder down before the buffers are freed.
+- Off by default: without the variable everything runs as before.
+
+### Result on the tablet (unit `uscreen-zc1`, from 14:55 IST, performance profile chosen by Harsh at 14:51)
+
+| | tc8 | zc1 |
+| --- | --- | --- |
+| Frames sent/s, screen still | 30 (power-saver) | 60 |
+| Frames sent/s, screen moving | ~56–57 | 59–60 (297–301 per 5 s) |
+| Encode per frame | ~10 ms copy + encode | 4.9–5.9 ms, 0 copies |
+| TRUE E2E, moving | 76–88 ms (power-saver), 63–119 ms (performance) | 34–37 ms, p95 43–53 ms |
+| TRUE E2E, still | ~76 ms | 41–50 ms |
+| Encode → display | | p50 27 ms (tablet decode + draw ~20 ms) |
+
+### Test build
+
+- `build-zc1`: uscreen `887d9be0`, helper `249a1e7c`. The tablet keeps the tc8 app (`c1513bd-tc8`, APK `c630539f`).
+- The host is built with version string `c1513bd-tc8` on purpose: a host/app version mismatch makes the daemon reinstall the app with `adb install -r`. The protocol is unchanged.
+- Run: `systemd-run --user --unit=uscreen-zc1 --collect --setenv=USCREEN_CURSOR_EVENTS=1 --setenv=USCREEN_HELPER_ENCODE=1 ~/.local/share/uscreen-research/107/build-zc1/uscreen --helper ~/.local/share/uscreen-research/107/build-zc1/evdi_helper start`
+- Back to tc8: `systemctl --user stop uscreen-zc1`, then `systemd-run --user --unit=uscreen-tabletcursor8 --collect --setenv=USCREEN_CURSOR_EVENTS=1 ~/.local/share/uscreen-research/107/build-tc8/uscreen --helper ~/.local/share/uscreen-research/107/build-tc8/evdi_helper start`
+
+### Bugs and lessons
+
+- **Compiling slowed the tablet.** The two `cargo build --release` runs (14:47–14:54 IST) pushed the load to 14; tc8's lag rose to 300–550 ms and Harsh saw the counter at 37, 16 and 3. Builds during his use should run under `nice -n 19` with fewer jobs.
+- `spawn-at --monitor 1` put the test window on monitor 0; `--area unbounded --pos` was used instead.
+
+### Not verified yet
+
+- Harsh's own look at the picture (artifacts, counter).
+- zc1 on the power-saver or balanced profile.
+- That the forced keyframe on a FIFO reopen is an IDR (the first open decoded fine).
+- Long runs, sleep and resume, and a display mode change with the helper encoding.
