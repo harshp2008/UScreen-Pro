@@ -10,13 +10,13 @@ sidebar:
 **Upstream compared**: majmichu1/UScreen main, releases 1.2.13 to 1.2.20
 **Build**: aa6b0c9-dirty (uncommitted until this record was written)
 **Verdict**: Five upstream fixes were ported and every update check and link now points at UScreen Pro, with all 224 tests passing; it still has to be installed and measured on the tablet.
-**Status**: code done and tested on the laptop; not installed on the laptop or the tablet yet, so the glide/handover latency sweep (record 107) has not been re-run.
+**Status**: merged with the tablet-drawn cursor work and running on the tablet as a test build since 13:20 IST; latency unchanged, adb restart now recovers by itself.
 
 | Field | Value |
 | :-- | :-- |
 | **ID** | 108 |
 | **Date** | 2026-12-17 (as written in the file) |
-| **Build** | `aa6b0c9-dirty` (as written in the file) |
+| **Build** | `aa6b0c9-dirty`, `239c563` (as written in the file) |
 | **Verdict** | Five upstream fixes were ported and every update check and link now points at UScreen Pro, with all 224 tests passing; it still has to be installed and measured on the tablet. |
 | **Raw results** | not recorded |
 
@@ -113,6 +113,38 @@ The tablet-drawn cursor work runs on its own branches at the same time, so I che
 
 Plan once the tablet is free: merge `feat/tablet-drawn-cursor` into this branch, back up the installed daemon and tablet app, install the merged build, run the record 107 sweep, and roll back to the backup if laptop-to-tablet lag or cursor rate is worse than the baseline.
 
+### On the tablet: combined build against the cursor test build (17 Dec, 13:15 to 13:23 IST)
+
+Harsh said to go ahead without asking (17 Dec, 11:55 IST). This branch now also holds the tablet-drawn cursor work (`feat/tablet-drawn-cursor` up to 7f3f2ee, merged in e08fd2f) and record 107 (`exp/cursor-research` up to fb1b78a, merged in 1702921). The website pages were regenerated after both merges.
+
+How it was run, the same way record 107 ran its test builds:
+- Before: the cursor test build `239c563-tc6` (unit `uscreen-tabletcursor6`, files in `~/.local/share/uscreen-research/107/build-tc6`). The tablet had its app, `239c563-tc6`, sha256 6b7dc00c, which matched the copy kept in that folder, so that folder is the rollback.
+- After: build `1702921-us1` in `~/.local/share/uscreen-research/108/build-us1` (`uscreen` bae3081e, `evdi_helper` 34d43168, `dist/app-debug.apk` 843cc436), started as the transient unit `uscreen-sync108` with `USCREEN_CURSOR_EVENTS=1`. The daemon saw the version difference and put the new app on the tablet itself (`adb install -r`, settings kept).
+- Harsh's own files (`~/.local/bin/uscreen`, `evdi_helper`, `~/.local/share/uscreen/app-debug.apk`) and his `uscreen.service` were not touched.
+- Latency: `uscreen doctor --latency --secs 10` (continuous) and `--sparse`, which move a synthetic mouse across both screens. Raw output: `~/.local/share/uscreen-research/108/before-tc6.txt` and `after-us1.txt`.
+
+| Run | Build | frames acked | encoder to tablet screen p50 / p95 | capture-ready to screen p50 / p95 | host stages p50 / p95 |
+| --- | --- | --- | --- | --- | --- |
+| continuous | tc6 (before) | 388 | 30.6 / 46.9 ms | 78.8 / 96.1 ms | 49.7 / 68.6 ms |
+| sparse | tc6 (before) | 372 | 30.7 / 57.8 ms | 77.6 / 93.8 ms | 48.1 / 68.3 ms |
+| continuous 1 | us1 (after) | 379 | 29.9 / 44.3 ms | 78.1 / 97.0 ms | 48.2 / 70.3 ms |
+| continuous 2 | us1 (after) | 384 | 28.4 / 43.6 ms | 76.8 / 93.1 ms | 47.8 / 68.4 ms |
+| sparse 1 | us1 (after) | 377 | 30.0 / 56.4 ms | 79.9 / 95.7 ms | 48.1 / 70.8 ms |
+| sparse 2 | us1 (after) | 379 | 30.6 / 57.1 ms | 80.4 / 99.2 ms | 50.6 / 69.2 ms |
+| sparse 3 | us1 (after) | 378 | 29.7 / 54.4 ms | 79.1 / 97.2 ms | 50.5 / 68.9 ms |
+| sparse 4 | us1 (after) | 378 | 31.0 / 56.8 ms | 79.4 / 95.4 ms | 47.9 / 65.2 ms |
+
+- MEASURED: continuous motion is the same or slightly better (76.8 to 78.1 ms against 78.8 ms).
+- MEASURED: sparse motion reads 1.5 to 2.8 ms higher at p50 (79.1 to 80.4 against one 77.6 ms run). Its two parts, host stages and encoder to screen, are the same in both builds, and the end-to-end figure is taken from only 98 to 109 frames per run, so this is read as run-to-run noise, not a slowdown. Record 107's own baseline runs spread over 72.6 to 77.6 ms.
+- MEASURED: frame rate 38 to 41 fps in both (ffmpeg's own counter), the same as record 107's round 2.
+- So the combined build stays installed. Rollback: `systemctl --user stop uscreen-sync108`, then start the tc6 build again with `systemd-run --user --unit=uscreen-tabletcursor6 --collect --setenv=USCREEN_CURSOR_EVENTS=1 ~/.local/share/uscreen-research/107/build-tc6/uscreen --helper ~/.local/share/uscreen-research/107/build-tc6/evdi_helper start`; it puts its own app back on the tablet.
+
+### Live test of the port-forwarding fix
+
+- Before, by accident: at 13:11:24 IST the gateway restart took the adb server down. The tc6 build (which does not have the fix) lost both reverse tunnels (`adb reverse --list` empty), the tablet said "connection refused", and it stayed that way for about 8 minutes, until the unit was restarted by hand at 13:19.
+- After, on purpose: `adb kill-server` at 13:22:55 with the combined build running. At 13:22:58.7 the daemon logged "Port forwarding on DEVICE_SERIAL was gone (adb server restarted?) — set up again", the tablet reconnected at 13:22:59.6 and frames were acknowledged again in the next 5 s window. About 4 seconds, with nobody touching anything.
+- Seen along the way: stopping the tc6 unit also ended the adb server, because the daemon had started it inside its own group of processes; the new daemon started a fresh one. Harmless, noted for later.
+
 ### Upstream changes left out, and why
 
 - **EVDI picks the lowest free card**: lives in the C helper next to the cursor code that the tablet-cursor work is changing, and UScreen Pro's daemon already pins the card it uses. Left for after the cursor work lands.
@@ -137,8 +169,7 @@ Plan once the tablet is free: merge `feat/tablet-drawn-cursor` into this branch,
 
 ## Not verified
 
-- Nothing was installed. The new daemon and tablet app have not run on the laptop or the tablet, so the glide/handover sweep from record 107 (about 75 ms laptop to tablet, about 37 fps, tablet cursor about 10 updates per second) has not been re-run. None of the changes touches the capture, encode, input or cursor paths, but that is a reading of the diff, not a measurement.
-- The adb watchdog was tested with a unit test on the parsing, not with a real `adb kill-server` on the tablet.
+- The latency sweep was re-run (above), but the cursor feel on the tablet with the combined build is Harsh's to judge.
 - The service change was not tried with a real `systemctl restart`.
 - The daemon's startup log still prints "10-bit: true" when the setting is on but ignored for an 8-bit encoder. Cosmetic.
 
