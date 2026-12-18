@@ -12,7 +12,37 @@ fn rec(state: RunState, boot: &str) -> GuardRecord {
         state,
         since_unix: 0,
         strikes: 0,
+        down_unix: 0,
     }
+}
+
+/// Record 115: after a removal the next add waits the full re-plug gap, longer than the general
+/// minimum gap, and an old record without the field still loads.
+#[test]
+fn replug_waits_the_gap_after_a_removal() {
+    let mut l = HotplugLimiter::default();
+    let t0 = Instant::now();
+    l.record(t0);
+    l.record_remove(t0);
+    assert_eq!(l.delay(t0 + Duration::from_secs(4)), REPLUG_MIN_GAP - Duration::from_secs(4));
+    assert!(l.delay(t0 + REPLUG_MIN_GAP).is_zero());
+    assert!(REPLUG_MIN_GAP > HOTPLUG_MIN_GAP);
+    let old: GuardRecord =
+        serde_json::from_str(r#"{"boot_id":"b","state":"tripped","since_unix":1,"strikes":0}"#).unwrap();
+    assert_eq!(old.down_unix, 0);
+}
+
+/// Record 115: after a trip the display is pulled only once the compositor answers promptly twice in a row.
+#[test]
+fn recovery_needs_prompt_answers_in_a_row() {
+    let mut r = RecoveryWait::default();
+    let fast = Some(Duration::from_millis(20));
+    let slow = Some(Duration::from_millis(900));
+    assert!(!r.feed(None));
+    assert!(!r.feed(fast));
+    assert!(!r.feed(slow), "a slow answer resets the run");
+    assert!(!r.feed(fast));
+    assert!(r.feed(fast));
 }
 
 /// With no record on disk the verdict is `Normal`.
@@ -205,7 +235,8 @@ async fn watchdog_trips_on_a_frozen_compositor_and_not_on_a_healthy_one() {
     let _ = active_tx.send(false);
     drop((_bus, _srv));
 
-    // Frozen: answers 60 s late => 3 probes x 3 s timeout (+1 s period).
+    // Frozen: answers 60 s late => 3 probes x 3 s timeout (+1 s period), then the
+    // record-115 wait for recovery runs out after TRIP_DEFER_MAX.
     let Some((_bus, _srv, addr)) = fake_bus(Duration::from_secs(60)).await else {
         return;
     };
@@ -213,7 +244,7 @@ async fn watchdog_trips_on_a_frozen_compositor_and_not_on_a_healthy_one() {
     let (_active_tx, active_rx) = watch::channel(true);
     let (mut trip_rx, _ok) = spawn_watchdog(active_rx);
     let t0 = Instant::now();
-    let r = tokio::time::timeout(Duration::from_secs(20), trip_rx.changed()).await;
+    let r = tokio::time::timeout(Duration::from_secs(50), trip_rx.changed()).await;
     assert!(r.is_ok(), "frozen compositor must trip the breaker");
     let took = t0.elapsed();
     println!(
@@ -221,7 +252,8 @@ async fn watchdog_trips_on_a_frozen_compositor_and_not_on_a_healthy_one() {
         took.as_secs_f32()
     );
     assert!(
-        took >= Duration::from_secs(9) && took <= Duration::from_secs(16),
+        took >= Duration::from_secs(9) + TRIP_DEFER_MAX
+            && took <= Duration::from_secs(16) + TRIP_DEFER_MAX + Duration::from_secs(4),
         "{took:?}"
     );
 }
