@@ -14,7 +14,7 @@ time: `d2b5ac9` (record 113). New branch `fix/decoder-recovery` off `feat/handov
 | :-- | :-- |
 | **ID** | 114 |
 | **Date** | not recorded |
-| **Build** | not recorded |
+| **Build** | `d2b5ac9`, `576bc5a`, `8525e7a` (as written in the file) |
 | **Verdict** | not recorded |
 | **Raw results** | not recorded |
 
@@ -154,6 +154,64 @@ user hits it by accident. Clear it with `adb shell setprop debug.uscreen.fake_hw
   before; five new tests for `hasParameterSets`). Gradle 8.11 fails under the default JDK 25 with a
   bare "192.0.2.10" error, so JDK 21 must be named.
 
+### After the tablet restart (18 Dec, 12:50 to 12:52 IST, build d2b5ac9, before this fix)
+
+Harsh restarted the tablet (boot #155). Logcat kept in `r114/postreboot_logcat1.txt`.
+
+- 12:50:15 tier 0 (`c2.exynos.h264.decoder` with low-latency hints) refused at start: codec error
+  1100, not transient, not recoverable. This was a fresh boot, so a leak can't explain it.
+- Tier 1 (same chip, no hints) then ran at 21 to 29 ms a frame.
+- 12:51:09 and 12:51:14 two "stuck" resets with no reconnect; each rebuilt decoder took 158 to 166
+  frames and showed none, so at 12:51:16 the app moved to software (`c2.android.avc.decoder`) and
+  stayed at 66 to 120 ms a frame. The laptop measured encode to display p50 239 ms, then 374 ms,
+  with 32 then 44 frames in flight (12:54).
+- So the fallback came about a minute after connecting, by the bug-A path above. It is not only a
+  long-term slowdown.
+- The 104 fps on the overlay: the counter is decoder outputs per second (`VideoReceiver`
+  `frameCounter`). The laptop sends about 90 (448 access units per 5 s). A decoder that is behind
+  releases a burst to catch up, so a second can count over 90. No extra frames are sent.
+
+### Install (18 Dec, 13:46 to 13:58 IST, Harsh said yes at 13:45)
+
+- Backup first: `~/.local/share/uscreen-backups/before-install-1346-r114/` (the four laptop
+  programs, the host APK, the tablet APK pulled with adb, `config.toml`, `uscreen.service` and its
+  drop-in, `SHA256SUMS`). All of it was build d2b5ac9.
+- `make update` in the worktree (13:46 to 13:49): the service restarted and the daemon updated the
+  tablet app itself; build step 7 reported desktop app, daemon and tablet all on 576bc5a.
+- First real result: tier 0 still refused (error 1100), tier 1 at 14.6 to 16.4 ms a frame (5 s
+  averages, p95 18 to 20 ms).
+
+### Test-switch runs on the tablet (18 Dec, 13:50 to 14:05 IST)
+
+Each run: `adb shell setprop debug.uscreen.fake_hw <mode>`, then `am force-stop` and
+`am start -n com.uscreen/.MainActivity --ei video_port 8890 --ei input_port 8891` (the daemon does
+not reopen an app that was closed, record 111), then the switch cleared.
+
+1. stuck, build 576bc5a (13:52): each stuck reset now closed the socket and the picture came back in
+   about 0.3 s; after 3 in 20 s it moved to software as designed. **Bug found:** the 30 s hardware
+   retry starts at tier 0, which this tablet always refuses, and a refusal during a retry went
+   straight back to software (next try 60 s). So on this tablet the chip would never come back.
+2. Fix, commit 8525e7a: a configuration refusal at tier 0 during a retry moves on to tier 1 and keeps
+   the retry going; a stall or a stuck run still ends it. 71 app tests pass. Installed with
+   `make update` 13:55 to 13:58; all three on 8525e7a.
+3. stuck again (13:59): 3 stuck resets, software at 13:59:24, retry after 30 s, tier 0 refused,
+   tier 1, `hw_back` (30 frames shown). Back to 14.6 to 16.5 ms.
+4. refuse (14:00): tier 0 and tier 1 refused, software; retry at 30 s failed (switch still on),
+   next try 60 s as designed; switch cleared; retry at 14:02:09, `hw_back` 14:02:10.
+5. stall (14:02): two output stalls (137 frames in about 1.5 s with none shown), software at
+   14:02:54; switch cleared; retry at 14:03:24, `hw_back` at 14:03:25.
+6. Note on screen (14:04, stall again): uiautomator found "Slower picture: the video chip stopped,
+   trying it again" while on software; gone after `hw_back` (0 matches at 14:05:30).
+
+Laptop side, 13:58 to 14:06: 21 reconnects, each logged "Keyframe requested from the helper"; the
+first keyframe reached the tablet 11 to 34 ms after it attached (median 18 ms, 0 to 2 frames
+skipped). Before the fix a reconnect waited for the periodic keyframe. 70 `tablet decoder:` lines
+reached the journal from the app.
+
+Settled, 14:05 to 14:06, nothing faked: encode to display p50 22.9 to 24.0 ms, p95 about 28 ms,
+3 frames in flight; tablet decode and render p50 about 17 ms; about 90 frames a second. Before
+(12:54, on software): p50 239 to 374 ms.
+
 ### Bugs seen along the way (not fixed here)
 
 - Fix 3 (keep one decoder across reconnects) would cut the decoders built per hour, about 28 now.
@@ -165,18 +223,22 @@ user hits it by accident. Clear it with `adb shell setprop debug.uscreen.fake_hw
   `git revert <commit>` on `fix/decoder-recovery`.
 - Test switch: `adb shell setprop debug.uscreen.fake_hw ""` (also cleared by a tablet restart).
 - Tablet log: delete `Android/data/<app id>/files/diag/`; uninstalling the app removes it too.
-- If installed later: restore the backups listed in the install section that will be added here.
+- Installed build: `systemctl --user stop uscreen.service`, copy `uscreen`, `evdi_helper`,
+  `uscreen-menu` and `uscreen-pro-gui` from `before-install-1346-r114/` to `~/.local/bin/`, copy
+  `app-debug.apk.host` to `~/.local/share/uscreen/app-debug.apk`, check `sha256sum -c SHA256SUMS`
+  in the backup folder, then `systemctl --user start uscreen.service`. On the next connect the
+  daemon sees the version mismatch and puts d2b5ac9 back on the tablet itself.
 
 
 ## Not verified
 
-- Nothing above has run on the tablet. Planned, once Harsh says yes and with backups first: the
-  three test-switch modes, the note on screen, the retry back to hardware after clearing the switch,
-  the decoder log and the journal lines, and the time to the first keyframe after a reconnect.
-- Whether the hardware decoder is back near 17 to 25 ms after his tablet restart (to check when it
-  is back on adb).
-- Whether a Samsung service leak is the real cause of the slowdown. The decoders-since-boot count in
-  the summaries is how to watch it without root.
+- Why tier 0 is refused with error 1100 every time on this tablet, even on a fresh boot. Tier 1 is
+  the chip without the low-latency hint and is fine at about 16 ms, so this costs little.
+- Whether the real stuck resets come back in daily use; the new log and the minute summaries will
+  show it (`Android/data/com.uscreen/files/diag/decoder.log` and `journalctl --user -u uscreen`).
+- The missing arrow over Chrome (separate from this record): the helper got 9 "cursor off" events
+  from GNOME between 12:40 and 12:52, a few with the pointer still on the tablet. Not matched to
+  Chrome yet.
 
 ## Sources
 
