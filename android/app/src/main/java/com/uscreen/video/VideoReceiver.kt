@@ -526,7 +526,7 @@ class VideoReceiver {
             // the app on "Waiting for the host" with nothing in the host log
             // (#10: a Tab S10 FE+ at 2880x1800, 90 fps, where the low-latency
             // hints ask for an operating rate of 180).
-            stepDown("decoder refused its configuration")
+            stepDown("decoder refused its configuration", refused = true)
             Log.w(TAG, "Decoder refused its configuration — retrying at tier $decoderTier")
             return false
         }
@@ -987,10 +987,14 @@ class VideoReceiver {
     /**
      * Move down the decoder ladder, or straight back to software when a try of the hardware
      * decoder failed, and say so. Reaching software starts the clock for the next try (fix 2).
+     * [refused]: the decoder turned down its configuration before showing anything. During a try
+     * that only rules out tier 0, so the try goes on at tier 1: this tablet (SM-X616B) refuses the
+     * low-latency setup with error 1100 even on a fresh boot, so a try that gave up at tier 0 never
+     * got the chip back (record 114, test of 18 Dec 13:53).
      */
-    private fun stepDown(reason: String) {
+    private fun stepDown(reason: String, refused: Boolean = false) {
         val from = decoderTier
-        if (hwRetryInFlight) {
+        if (hwRetryInFlight && !(refused && decoderTier == 0)) {
             hwRetryInFlight = false
             decoderTier = 2
             hwRetryDelayMs = (hwRetryDelayMs * 2).coerceAtMost(HW_RETRY_MAX_MS)
