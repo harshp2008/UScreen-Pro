@@ -1,5 +1,5 @@
 #!/bin/bash
-# Record 123 side check: does GNOME's Locate Pointer ripple (tap Ctrl) show on the tablet?
+# Record 124 side check: does GNOME's Locate Pointer ripple (tap Ctrl) show on the tablet?
 # Turns the setting on for this test only, records the tablet screen, taps Ctrl once with the
 # pointer in the middle of the tablet, then turns the setting back to what it was.
 set -u

@@ -84,7 +84,7 @@ pub struct FileConfig {
     /// manager. One HTTPS request a day to api.github.com.
     pub check_updates: bool,
     /// Warn on the desktop when memory stays nearly full for 10 s, naming the
-    /// three apps using the most (record 123). Reads /proc/pressure every 2 s;
+    /// three apps using the most (record 124). Reads /proc/pressure every 2 s;
     /// never closes or changes anything. Off: no warning.
     pub memory_watchdog: bool,
     /// How many tablets may be attached at once, each as its own virtual

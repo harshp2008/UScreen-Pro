@@ -15,7 +15,7 @@ case $PATTERN in
 esac
 SHELL_PID=$(pgrep -x gnome-shell | head -1)
 HELPER_PID=$(pgrep -x evdi_helper | head -1)
-# Record 123 fix: an empty id used to stop the script under set -u. Now the CPU reads 0 and the
+# Record 124 fix: an empty id used to stop the script under set -u. Now the CPU reads 0 and the
 # row is marked, so a run with GNOME Shell or the helper missing is visible instead of silent.
 NOTE=""
 [ -n "$SHELL_PID" ] || { echo "warning: gnome-shell is not running" >&2; NOTE="${NOTE}no-shell "; }

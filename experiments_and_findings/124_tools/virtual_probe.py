@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record 123: probe GNOME's built-in virtual monitor (Mutter ScreenCast RecordVirtual).
+"""Record 124: probe GNOME's built-in virtual monitor (Mutter ScreenCast RecordVirtual).
 
 Steps:
  1. Make a remote-desktop session and a linked screen-cast session (so we can move the pointer

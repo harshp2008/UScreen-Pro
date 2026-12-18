@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record 123 comparison: circle the pointer on the tablet (EVDI screen) for N seconds and
+"""Record 124 comparison: circle the pointer on the tablet (EVDI screen) for N seconds and
 measure gnome-shell CPU, like the pointer phase of virtual_probe.py.
 Usage: evdi_circle.py SECONDS"""
 import math, os, subprocess, sys, time

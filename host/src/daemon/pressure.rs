@@ -1,4 +1,4 @@
-//! Memory and CPU pressure watchdog (record 123, research in record 120).
+//! Memory and CPU pressure watchdog (record 124, research in record 120).
 //!
 //! Every 2 s the daemon reads the kernel's pressure files (`/proc/pressure/memory`,
 //! `/proc/pressure/cpu`) and `MemAvailable` from `/proc/meminfo`. When memory stays tight for

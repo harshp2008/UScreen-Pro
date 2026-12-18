@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Record 123: check the loadtest.sh set -u fix without starting mpv.
+# Record 124: check the loadtest.sh set -u fix without starting mpv.
 set -u
 F=$HOME/.local/share/uscreen-research/115/loadtest.sh
 bash -n "$F" && echo "syntax ok"

@@ -1,8 +1,8 @@
 ---
-title: "123 Memory watchdog, a first look at GNOME's own virtual screen, and Locate Pointer on the..."
+title: "124 Memory watchdog, a first look at GNOME's own virtual screen, and Locate Pointer on the..."
 sidebar:
   order: 84
-  label: "123 Memory watchdog, a first look at GNOME's own virtual scr"
+  label: "124 Memory watchdog, a first look at GNOME's own virtual scr"
 ---
 
 Date: 18 December 2026, 19:20 to 19:50 IST. Machine: Main laptop (HP Laptop 15, Intel Core Ultra 7
@@ -13,13 +13,19 @@ after every step below.
 
 | Field | Value |
 | :-- | :-- |
-| **ID** | 123 |
+| **ID** | 124 |
 | **Date** | not recorded |
-| **Build** | `97288a2-dirty`, `1c4d415`, `686a829` (as written in the file) |
+| **Build** | `686a829`, `54471bd`, `97288a2-dirty`, `1c4d415` (as written in the file) |
 | **Verdict** | not recorded |
-| **Raw results** | Kept in the repository under `experiments_and_findings/123_tools/`; not published. |
+| **Raw results** | Kept in the repository under `experiments_and_findings/124_tools/`; not published. |
 
 ## What was tested
+
+**Number note:** this record was first written as record 123. The virtual-screen research work
+(branch `research/virtual-screen-backends`) also wrote a record 123 (virtual-screen library
+research), so this one was renumbered to 124 the same evening. Commits `686a829` and `54471bd`
+still say "Record 123" in their titles; they mean this record. The backup file name
+`loadtest.sh.before-r123` is kept as it was.
 
 ### What the owner asked (18 Dec 2026)
 
@@ -111,7 +117,7 @@ Record 122 plans to use each desktop's own virtual screen where one exists, with
 fallback. On GNOME that is Mutter's screen-cast `RecordVirtual`. This probe asks Mutter for a
 virtual monitor and receives its frames, with nothing in UScreen changed.
 
-**How** (`123_tools/virtual_probe.py`):
+**How** (`124_tools/virtual_probe.py`):
 1. A Mutter remote-desktop session plus a linked screen-cast session, so the pointer can be moved
    inside the virtual monitor by absolute position (`NotifyPointerMotionAbsolute`), which is also
    how a native UScreen backend would send the tablet's touches.
@@ -133,7 +139,7 @@ stayed PID 6613 through both runs.
 | | pointer | 402 | 40.2 | 75.2 ms | 1 | 36.9 % |
 | | idle again | 82 | 8.2 | 221.7 ms | 54 | 30.0 % |
 
-For comparison, the same kind of test on today's EVDI tablet screen (`123_tools/evdi_circle.py`,
+For comparison, the same kind of test on today's EVDI tablet screen (`124_tools/evdi_circle.py`,
 19:42, UScreen running as usual): gnome-shell 23.3 % CPU idle, 27.1 % with the pointer circling on
 the tablet; the tablet showed 89.5 to 90.0 fps throughout. EVDI was running during the virtual
 probe too, so the virtual monitor's own cost is roughly the difference: about 5 to 13 points of
@@ -156,7 +162,7 @@ one core.
 GNOME already has Locate Pointer (Settings > Accessibility; tap Ctrl and rings appear around the
 pointer). It was off on this laptop (`locate-pointer false`).
 
-**Test** (`123_tools/locate_pointer_test.sh`, 19:36): turned it on for the test only, recorded the
+**Test** (`124_tools/locate_pointer_test.sh`, 19:36): turned it on for the test only, recorded the
 tablet screen with `screenrecord`, moved the pointer to the tablet, tapped Left Ctrl once from a
 temporary virtual keyboard, then set it back to `false` (checked). Frames were compared at 10 a
 second inside a 500x500 window around the pointer (at about 1910, 950 on the tablet).
@@ -172,11 +178,11 @@ was changed to his settings.
 
 ### Small backlog item: the load-test script's `set -u` bug
 
-Record 115's `loadtest.sh` (`~/.local/share/uscreen-research/115/`, copy in `123_tools/`) stopped
+Record 115's `loadtest.sh` (`~/.local/share/uscreen-research/115/`, copy in `124_tools/`) stopped
 with "unbound variable" when GNOME Shell or the helper wasn't running, because an empty process
 id reached `/proc/$1/stat` under `set -u`. Now the CPU reads 0, a warning is printed, and the row's
 label is marked (`[no-shell]`, `[no-helper]`, or `[INVALID-shell-restarted]` when gnome-shell's
-id changed during the run). Checked with `123_tools/test_loadtest_fix.sh`: syntax ok, empty id
+id changed during the run). Checked with `124_tools/test_loadtest_fix.sh`: syntax ok, empty id
 gives 0, the old line reproduces "unbound variable". Backup of the old script:
 `~/.local/share/uscreen-backups/loadtest.sh.before-r123`.
 
@@ -204,4 +210,4 @@ header, which needs its own test on the tablet.
 
 ## Sources
 
-- [`experiments_and_findings/123_memory_watchdog_virtual_screen_probe_and_locate_pointer.md`](https://github.com/harshp2008/UScreen-Pro/blob/main/experiments_and_findings/123_memory_watchdog_virtual_screen_probe_and_locate_pointer.md)
+- [`experiments_and_findings/124_memory_watchdog_virtual_screen_probe_and_locate_pointer.md`](https://github.com/harshp2008/UScreen-Pro/blob/main/experiments_and_findings/124_memory_watchdog_virtual_screen_probe_and_locate_pointer.md)
