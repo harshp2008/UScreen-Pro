@@ -167,7 +167,7 @@ class CursorLayer(private val view: View) : CursorSink {
             }
             val first = motion.at(arrival) == null
             motion.add(x, y, if (hostUs >= 0) hostUs * 1000 else -1, arrival)
-            stats.late(motion.lastLateNs, motion.delayNs)
+            stats.late(motion.lastLateNs, motion.delayNs, motion.gapQ90Ns, motion.catchUp)
             if (first || !shown) {
                 // Nothing on screen yet: show it now rather than at the next refresh.
                 drawX = x
@@ -304,9 +304,14 @@ class CursorLayer(private val view: View) : CursorSink {
             report(arrival)
         }
 
-        fun late(lateNs: Long, waitNs: Long) {
+        private var gapQ90Ns = 0L
+        private var catchUpMoves = 0
+
+        fun late(lateNs: Long, waitNs: Long, gapQ90: Long, catchUp: Boolean) {
             lates.add(lateNs)
             delayNs = waitNs
+            gapQ90Ns = gapQ90
+            if (catchUp) catchUpMoves++
         }
 
         fun frame(frameNs: Long, moved: Boolean, moving: Boolean) {
@@ -329,11 +334,13 @@ class CursorLayer(private val view: View) : CursorSink {
             if (arrivalGaps.size > 10) {
                 Log.i(TAG, "moves ${arrivalGaps.size + 1}: gap on arrival ${pct(arrivalGaps)}; " +
                     "gap on the computer ${pct(hostGaps)}; late ${pct(lates)}; wait %.1f ms; ".format(delayNs / 1e6) +
-                    "refreshes $frames, moved the pointer $framesMoved, stood still while moving $framesStill")
+                    "refreshes $frames, moved the pointer $framesMoved, stood still while moving $framesStill; " +
+                    "computer gap p90 %.1f ms, catch-up on for $catchUpMoves moves (record 116)".format(gapQ90Ns / 1e6))
             }
             arrivalGaps.clear()
             hostGaps.clear()
             lates.clear()
+            catchUpMoves = 0
             frames = 0
             framesMoved = 0
             framesStill = 0
