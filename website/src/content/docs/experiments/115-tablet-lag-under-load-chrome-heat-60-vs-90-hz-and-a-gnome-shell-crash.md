@@ -102,7 +102,25 @@ grab 1.7, convert 1.9, end to end about 30 ms.
 - The user session ended; the laptop went to the login screen. The Claude desktop app closed.
   `uscreen.service` stopped at 15:14:00 with the session. This is the only shell crash this boot.
 - All testing stopped there, per the rule to stop and ask on any GNOME Shell crash.
-- Not yet known: whether the restart, the guard removing the display, or heat (102 °C) caused it.
+- Cause, from the previous boot's journal (read 15:30 IST after the owner restarted the laptop):
+  1. 15:13:17 the restart unplugged the virtual display; 15:13:21 the new daemon plugged it back in,
+     only about 4 s later (the guard's hotplug spacing waited 997 ms).
+  2. 15:13:21.08 the display went to DPMS OFF, then GNOME Shell's main loop froze: guard probes
+     stalled at 15:13:25 and 15:13:29.
+  3. 15:13:31 the kernel logged `evdi: flip_done timed out` and `[CRTC:38] commit wait timed out`:
+     mutter had waited the full 10 s for a page flip on the EVDI card that never finished.
+  4. 15:13:33.30 the guard removed the display. 25 ms later GNOME Shell got an Xwayland BadWindow
+     error (request_code 25, SendEvent) and stopped itself with signal 5 (SIGTRAP, mutter treats
+     this X error as fatal). Ubuntu saved `/var/crash/_usr_bin_gnome-shell.1000.crash` (231 MB).
+- The same freeze happened at 00:21 IST the night before (helper reconnected about 3.5 s after
+  disconnecting, DPMS OFF, probes stalled, `flip_done timed out` at 00:21:08, guard removed the
+  display); that time GNOME Shell survived. So the trigger is a quick unplug and re-plug of the
+  virtual display, and pulling the display during the freeze is what turned it into a crash.
+- Heat (102 °C at the crash) may have made it slower but is not the cause: the freeze is a 10 s
+  kernel timeout, not slow work.
+- Fix to consider (not made): after a restart, wait until the old display is fully gone and the
+  compositor has settled for several seconds before plugging it back in, and do not remove the
+  display while a flip is stuck; restart the helper's frame flow instead.
 
 ### Not done (waits on the owner logging back in)
 
