@@ -88,6 +88,8 @@ Source: mutter 46.2 and mutter 50.7 (newest 50.x tag), shallow clones from gitla
 
 ### Why fewer frames than asked for (code)
 
+**Correction, record 126:** the frame times measured there show the main loss is not the "too early" skip described below. Every frame takes the full refresh interval plus about 4 to 8 ms of paint time, and gaps shorter than the interval (the ones the check drops) are rare. Point 1 below (the fake paint clock) is the likely main cause; points 2 and 3 are real code but play a smaller part. The numbers in the Runs section stand.
+
 1. **The virtual screen's paint clock is fake.** A virtual screen has no real display. After each
    paint, mutter 46.2 does a "fake swap": `meta_stage_view_perform_fake_swap()` in
    `src/backends/meta-stage-view.c` reports the frame as shown at `g_get_monotonic_time()`, the
