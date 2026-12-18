@@ -139,6 +139,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [120](/UScreen-Pro/experiments/120-guards-for-when-the-laptop-s-ram-or-cpu-fills-up-research-only/) | Guards for when the laptop's RAM or CPU fills up (research only) | not recorded |
 | [121](/UScreen-Pro/experiments/121-does-scrolling-feel-the-same-on-the-laptop-and-the-tablet-research-no/) | Does scrolling feel the same on the laptop and the tablet? (research, no change) | not recorded |
 | [122](/UScreen-Pro/experiments/122-plan-for-native-virtual-screens-per-desktop-evdi-as-the-fallback-plan/) | Plan for native virtual screens per desktop, EVDI as the fallback (plan only, nothing... | 1. Refresh rate. If Mutter's virtual screen only runs at 60 Hz on 46.2, is 60 Hz with no kernel module better for him than EVDI's 90 Hz? |
+| [123](/UScreen-Pro/experiments/123-one-virtual-screen-library-for-every-linux-desktop-evdi-as-the-fallbac/) | One virtual-screen library for every Linux desktop, EVDI as the fallback (research and... | no reusable library exists, so build a small standalone one (MIT, its own repo), GNOME backend |
 
 ## Sources
 
