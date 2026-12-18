@@ -131,6 +131,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [112](/UScreen-Pro/experiments/112-the-cursor-leaves-a-copy-of-itself-on-the-tablet-again-and-a-slow-mode/) | The cursor leaves a copy of itself on the tablet again, and a slow mode switch | not recorded |
 | [113](/UScreen-Pro/experiments/113-a-faster-usb-wi-fi-handover-with-a-choice-of-what-the-tablet-shows/) | A faster USB/Wi-Fi handover, with a choice of what the tablet shows | not recorded |
 | [114](/UScreen-Pro/experiments/114-the-tablet-s-picture-fell-back-to-the-cpu-decoder-and-stayed-there/) | The tablet's picture fell back to the CPU decoder and stayed there | not recorded |
+| [115](/UScreen-Pro/experiments/115-tablet-lag-under-load-chrome-heat-60-vs-90-hz-and-a-gnome-shell-crash/) | Tablet lag under load: Chrome, heat, 60 vs 90 Hz, and a GNOME Shell crash | not recorded |
 
 ## Sources
 

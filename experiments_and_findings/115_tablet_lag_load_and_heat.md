@@ -1,0 +1,103 @@
+# 115: Tablet lag under load: Chrome, heat, 60 vs 90 Hz, and a GNOME Shell crash
+
+Date: 18 December 2026, 14:58 to 15:18 IST. Machine: Main laptop (HP Laptop 15, Intel Core Ultra 7
+155H, GNOME 46 Wayland, AC power); tablet SM-X616B (Galaxy Tab S9 FE+), Android 14, on USB. Code on
+the tablet and laptop: `8525e7a` (branch `fix/decoder-recovery`). No code was changed in this record.
+Status: tests stopped early because GNOME Shell crashed (see "Incident").
+
+## What the owner reported (18 Dec, 14:17 to 14:19 IST)
+
+Scrolling on the tablet lags, and moving the mouse while scrolling lags even more; the same on the
+laptop screen does not lag. He asked whether the original UScreen had this too, and gave a free hand
+for an hour: try 60 Hz, cool the laptop (he closed Chrome; apps may be opened or closed), research
+"copy only what changed", build a load-test app, push the current version to GitHub, and document
+everything.
+
+## What was done
+
+1. Pushed `fix/decoder-recovery` (`576bc5a`, `8525e7a`, `942847c` on `948fce0`) to its own remote
+   branch at 15:03. Nothing went to `main`.
+2. Backed up the config to `~/.local/share/uscreen-backups/config-before-r115-1459.toml` before any
+   change. The tablet's `fps` was set to 60 for some runs and is back to 90 now.
+   Note: the daemon rewrites and reorders `config.toml` when it starts, so edit the tablet section
+   with a section-scoped `sed`, never a fixed line number (one early edit missed for this reason, and
+   those runs were relabelled `60hz-nochrome(b)`).
+3. Closed Chrome (main process, SIGTERM) at about 15:07, with the owner's permission. It was still
+   running in the background: GPU process at 31 % CPU, one renderer at 2.8 GB.
+4. Built a load-test harness in `~/.local/share/uscreen-research/115/`:
+   - `loadtest.sh LABEL PATTERN MOUSE SECONDS`: plays an mpv `testsrc2` picture full screen on the
+     tablet display (patterns `still`, `move`, `scroll`), optionally moves the mouse, then reads
+     grabs/s, request-to-ready, grab, convert and end-to-end times from the journal, plus GNOME Shell
+     and helper CPU, the hottest thermal zone, package throttle counts and average clock.
+   - `mouse.py`: moves the pointer onto the tablet and sweeps it at about 90 Hz from one virtual
+     mouse. The first mouse tests used `ydotool` 0.1 without its daemon, which makes a new input
+     device on every call; that, not GNOME, caused the "mouse halves the frame rate" result.
+   - Known bug: `loadtest.sh` stops under `set -u` when GNOME Shell or the helper is not running.
+   - All rows are in `results.tsv`; the 15:14 to 15:15 rows are marked `INVALID-shell-crashed`.
+
+## Results (20 s runs; grabs/s is frames the laptop captured for the tablet)
+
+| Run | grabs/s | req to ready ms | grab ms | convert ms | E2E p50 ms | max °C |
+|---|---|---|---|---|---|---|
+| 90 Hz, Chrome open, scroll | 44.4 | 10.9 | 10.2 | 9.6 | 51.6 | 79 |
+| 90 Hz, Chrome open, scroll + mouse (ydotool) | 36.5 | 18.9 | 10.0 | 9.6 | 55.1 | 79 |
+| 60 Hz, Chrome open, scroll | 44.6 | 12.3 | 7.7 | 7.1 | 48.6 | 79 |
+| 60 Hz, Chrome open, helper pinned to P-cores | 21.5 | 46.3 | 8.2 | 7.9 | 53.9 | 79 |
+| 60 Hz, Chrome open, helper pinned to E-cores | 27.1 | 73.0 | 13.6 | 10.6 | 76.1 | 78 |
+| 60 Hz, Chrome closed, scroll | 58.8 | 6.5 | 3.1 | 2.0 | 33.7 | 83 |
+| 60 Hz, Chrome closed, scroll + mouse (mouse.py) | 51.0 | 11.6 | 3.3 | 2.7 | 36.0 | 82 |
+| 60 Hz, Chrome closed, still + mouse | 59.1 | 15.0 | 0.1 | 0.8 | 27.2 | 82 |
+| 60 Hz, Chrome closed, move | 59.0 | 7.1 | 3.0 | 1.8 | 32.6 | 80 |
+
+Reference, record 107 (17 Dec, cool laptop): 88 grabs/s at 90 Hz, request to ready about 5 ms,
+grab 1.7, convert 1.9, end to end about 30 ms.
+
+## Findings
+
+1. The pipeline after capture is fine: 27 to 38 ms end to end with Chrome closed.
+2. Load and heat are the main lever. With Chrome running, the frame copy (grab) took 8 to 10 ms and
+   the tablet got about 44 frames/s at both 60 and 90 Hz. With Chrome closed it took about 3 ms and
+   the tablet got 57 to 59 of 60.
+3. 60 Hz alone gave no gain while Chrome was running.
+4. Moving the mouse while scrolling costs about 13 % of frames (51 vs 58.8), not half.
+5. Pinning the helper to P-cores or E-cores did not help; E-cores were worse.
+6. The laptop throttles thermally: about 117,000 package throttle events since boot, temperatures
+   77 to 92 °C during tests (102 °C at the crash), cores down to 400 MHz at times.
+7. "Copy only what changed" is already in the helper: EVDI gives up to 64 damage rectangles and the
+   helper converts only dirty rows (`host/evdi/helper_convert.h`, `helper_events.h`). The remaining
+   full-frame cost is GNOME's own CPU copy into the EVDI buffer: mutter logs "Failed to initialize
+   accelerated iGPU/dGPU framebuffer sharing: Not hardware accelerated". UScreen cannot change that;
+   the levers are fewer pixels, fewer frames or less load.
+8. Upstream UScreen uses the same EVDI and mutter path without the zero-copy work (record 107
+   baseline about 37 fps and 75 ms), so the lag is inherited, not new.
+9. Auto-tune: `uscreen tune` (record 107) tries encoders, quality and bitrate and has `--apply`, but
+   it runs only from the command line (`host/src/main.rs`); nothing runs it per device on its own.
+
+## Incident: GNOME Shell crashed at 15:13:33 IST
+
+- 15:13:17: `systemctl --user restart uscreen.service` to switch the tablet to 90 Hz.
+- 15:13:21: the virtual display came back with mutter assertions (logical monitor out of range) and
+  Adaptive Dock pruned DVI-I-1.
+- 15:13:33: the daemon's guard logged "compositor did not answer 3 probes in a row - tripping the
+  breaker" and removed the virtual display. The same second GNOME Shell logged an X Window System
+  error (BadWindow, request_code 25, from Xwayland) and "GNOME Shell crashed with signal 5".
+- The user session ended; the laptop went to the login screen. The Claude desktop app closed.
+  `uscreen.service` stopped at 15:14:00 with the session. This is the only shell crash this boot.
+- All testing stopped there, per the rule to stop and ask on any GNOME Shell crash.
+- Not yet known: whether the restart, the guard removing the display, or heat (102 °C) caused it.
+
+## Not done (waits on the owner logging back in)
+
+- 90 Hz with Chrome closed; Chrome reopened as the real-world reference.
+- Lower resolution (1920x1200) and `--stream-scale 2`.
+- Each encoder's limits on this machine.
+- Making auto-tune run per device.
+- Research into mutter copy-mode options.
+
+## How to undo
+
+- Config: `cp ~/.local/share/uscreen-backups/config-before-r115-1459.toml ~/.config/uscreen/config.toml`
+  (only the order of tablet sections differs today).
+- Installed build backups from record 114: `~/.local/share/uscreen-backups/before-install-1346-r114/`.
+- The pushed branch can be deleted with `git push origin --delete fix/decoder-recovery`.
+- Chrome: reopen it normally.
