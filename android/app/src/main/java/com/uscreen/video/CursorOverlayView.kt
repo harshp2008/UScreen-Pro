@@ -139,5 +139,39 @@ class CursorOverlayView(context: Context) : View(context), CursorSink {
             }
             return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         }
+
+        @Volatile private var arrow: Bitmap? = null
+
+        /**
+         * A plain arrow, tip at (2, 2), white with a black edge, for a pointer whose picture never
+         * arrived (record 116). Drawing something is better than an invisible pointer.
+         */
+        fun fallbackArrow(): Bitmap {
+            arrow?.let { return it }
+            val s = 2f
+            val b = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            val path = android.graphics.Path().apply {
+                moveTo(1f * s, 1f * s)
+                lineTo(1f * s, 17f * s)
+                lineTo(5f * s, 13f * s)
+                lineTo(8f * s, 20f * s)
+                lineTo(10.5f * s, 19f * s)
+                lineTo(7.5f * s, 12f * s)
+                lineTo(13f * s, 12f * s)
+                close()
+            }
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            p.style = android.graphics.Paint.Style.FILL
+            p.color = android.graphics.Color.WHITE
+            c.drawPath(path, p)
+            p.style = android.graphics.Paint.Style.STROKE
+            p.strokeWidth = 1.5f * s
+            p.strokeJoin = android.graphics.Paint.Join.ROUND
+            p.color = android.graphics.Color.BLACK
+            c.drawPath(path, p)
+            arrow = b
+            return b
+        }
     }
 }

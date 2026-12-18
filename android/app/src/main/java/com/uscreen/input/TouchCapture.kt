@@ -98,6 +98,18 @@ class TouchCapture {
     var onHostConfig: ((HostConfig) -> Unit)? = null
     /** Draws the computer's pointer over the video (tablet-drawn cursor, experiment 107). */
     @Volatile var cursorSink: com.uscreen.video.CursorSink? = null
+        set(value) {
+            field = value
+            // Record 116: a shape that arrived before the screen was ready is shown now.
+            val s = lastShape
+            if (value != null && s != null) value.onCursorShape(s.bitmap, s.hotX, s.hotY)
+        }
+
+    private class Shape(val bitmap: android.graphics.Bitmap?, val hotX: Int, val hotY: Int)
+    @Volatile private var lastShape: Shape? = null
+
+    /** Pointer ids already logged as having no picture, so each is logged once. */
+    private val missingCursorIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     /** Pointer pictures this connection already received, by the host's id; the host sends each once per connection. */
     private val cursorBitmaps = HashMap<Long, android.graphics.Bitmap>()
     /** The latest settings the host pushed, or the saved copy until it does. */
@@ -272,6 +284,7 @@ class TouchCapture {
         /** Socket closed: mark the link down, clear notices and schedule a reconnect. */
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             isConnected = false
+            lastShape = null
             cursorSink?.onCursorGone()
             onHostNotice?.invoke(null)
             scheduleReconnect()
@@ -280,6 +293,7 @@ class TouchCapture {
         /** Connection failed: mark the link down, clear notices and schedule a reconnect. */
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             isConnected = false
+            lastShape = null
             cursorSink?.onCursorGone()
             onHostNotice?.invoke(null)
             Log.w(TAG, "Connection failed: ${t.message}")
@@ -290,12 +304,18 @@ class TouchCapture {
     /**
      * A `cursor_shape` message: the pointer's picture changed, or it was hidden or shown. The
      * pixels come only the first time this connection sees an id; after that the id is enough.
-     * A picture that cannot be decoded hides the pointer rather than drawing garbage.
+     * A picture that cannot be decoded is replaced by a plain built-in arrow (record 116).
+     *
+     * Record 116: the picture is cached before checking for a sink. The host sends the current
+     * pointer with its pixels as soon as the connection opens, often before the screen has set
+     * [cursorSink]; returning early then threw the pixels away, every later message carried only
+     * the id, and the plain arrow (over the UScreen Pro window, for example) stayed invisible
+     * until the app restarted.
      */
     private fun handleCursorShape(o: JSONObject) {
-        val sink = cursorSink ?: return
         if (!o.optBoolean("visible")) {
-            sink.onCursorShape(null, 0, 0)
+            lastShape = Shape(null, 0, 0)
+            cursorSink?.onCursorShape(null, 0, 0)
             return
         }
         val id = o.optLong("id")
@@ -312,8 +332,16 @@ class TouchCapture {
                 cursorBitmaps[id]
             }
         }
-        if (bmp == null) Log.w(TAG, "No usable picture for pointer $id (${w}x$h); hiding it")
-        sink.onCursorShape(bmp, o.optInt("hot_x"), o.optInt("hot_y"))
+        val shape = if (bmp == null) {
+            if (missingCursorIds.add(id)) {
+                Log.w(TAG, "No usable picture for pointer $id (${w}x$h); drawing the built-in arrow (record 116)")
+            }
+            Shape(com.uscreen.video.CursorOverlayView.fallbackArrow(), 2, 2)
+        } else {
+            Shape(bmp, o.optInt("hot_x"), o.optInt("hot_y"))
+        }
+        lastShape = shape
+        cursorSink?.onCursorShape(shape.bitmap, shape.hotX, shape.hotY)
     }
 
     // The surface only forwards touches to the host; there is no click to perform.
