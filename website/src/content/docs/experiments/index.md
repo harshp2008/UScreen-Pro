@@ -140,6 +140,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [121](/UScreen-Pro/experiments/121-does-scrolling-feel-the-same-on-the-laptop-and-the-tablet-research-no/) | Does scrolling feel the same on the laptop and the tablet? (research, no change) | not recorded |
 | [122](/UScreen-Pro/experiments/122-plan-for-native-virtual-screens-per-desktop-evdi-as-the-fallback-plan/) | Plan for native virtual screens per desktop, EVDI as the fallback (plan only, nothing... | 1. Refresh rate. If Mutter's virtual screen only runs at 60 Hz on 46.2, is 60 Hz with no kernel module better for him than EVDI's 90 Hz? |
 | [124](/UScreen-Pro/experiments/124-memory-watchdog-a-first-look-at-gnome-s-own-virtual-screen-and-locate/) | Memory watchdog, a first look at GNOME's own virtual screen, and Locate Pointer on the... | not recorded |
+| [125](/UScreen-Pro/experiments/125-why-gnome-s-virtual-screen-gave-fewer-than-60-frames-a-second-and-whet/) | Why GNOME's virtual screen gave fewer than 60 frames a second, and whether 90 is possible | not recorded |
 
 ## Sources
 

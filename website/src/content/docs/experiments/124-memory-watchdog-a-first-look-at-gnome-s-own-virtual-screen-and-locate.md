@@ -127,7 +127,7 @@ virtual monitor and receives its frames, with nothing in UScreen changed.
    a script), idle again. For each: frame count, fps, longest gap, gnome-shell CPU.
 
 Mutter made the monitor straight away: `Meta-0`, "Virtual remote monitor", offering
-`user@example.com` (60 Hz is the only rate). It went away when the session stopped. gnome-shell
+`user@example.com` (the only rate offered, because this probe asked for at most 60 fps; **correction, record 125:** GNOME 46 makes the screen at whatever rate the app asks for, and it made 90 Hz and 120 Hz screens there). It went away when the session stopped. gnome-shell
 stayed PID 6613 through both runs.
 
 | Run (19:43 to 19:45) | Phase | Frames | fps | Longest gap | Gaps over 50 ms | gnome-shell CPU |
@@ -148,7 +148,7 @@ one core.
 **What this shows:**
 - **It works on this GNOME 46.2 without a log out or a kernel module,** and the pointer can be
   driven inside it.
-- **60 Hz is the ceiling,** against 90 Hz with EVDI today (record 122's first decision).
+- ~~**60 Hz is the ceiling,** against 90 Hz with EVDI today (record 122's first decision).~~ **Wrong, see record 125:** the 60 came from this probe's own request. Asking for 90 gave a 90 Hz screen and about 60 to 73 frames a second.
 - **Frames come only when something changes.** Idle gave 8 to 12 frames a second, not 60; the
   cause of those idle frames isn't known yet (nothing was visibly moving).
 - **With the pointer moving it gave 40 to 47 fps, not 60.** This probe moves the pointer with one
