@@ -104,12 +104,76 @@ grab 1.7, convert 1.9, end to end about 30 ms.
   compositor has settled for several seconds before plugging it back in, and do not remove the
   display while a flip is stuck; restart the helper's frame flow instead.
 
-## Not done (waits on the owner logging back in)
+## After the reboot (15:26 to 15:50 IST): guard fix, retests, tuner
 
-- 90 Hz with Chrome closed; Chrome reopened as the real-world reference.
-- Lower resolution (1920x1200) and `--stream-scale 2`.
-- Each encoder's limits on this machine.
-- Making auto-tune run per device.
+The owner rebooted at about 15:27 and logged back in. Because the last run had tripped, the daemon
+started in safe mode (no tablet display) until `uscreen reset-guard`.
+
+Code change, commit `c29c9bb` on `perf/r115-tablet-lag` (`host/src/daemon/guard/`):
+
+1. `REPLUG_MIN_GAP` = 8 s: after the display is removed, the next add waits 8 s (the general
+   hotplug gap stays 3 s). The removal time is saved in the guard state file (`down_unix`, a new
+   field that old files load as 0), so a daemon restart keeps the gap. Before, a restart started
+   with an empty limiter and re-plugged after about 3 s.
+2. After a trip the watchdog keeps probing and removes the display only after 2 prompt answers
+   (under 500 ms) in a row, at most 20 s (`TRIP_DEFER_MAX`). `Guard::tripped()` also records the
+   removal so the 8 s gap applies after a trip too.
+3. Tests: 2 new (`replug_waits_the_gap_after_a_removal`, `recovery_needs_prompt_answers_in_a_row`),
+   the end-to-end frozen-compositor test now expects the trip 29 to 40 s after the freeze.
+   `cargo test --release guard::`: 14 passed, 1 ignored (live).
+
+Install: backup `~/.local/share/uscreen-backups/before-install-1535-r115` (8525e7a binaries, host
+APK, config, guard state, systemd units; SHA256SUMS). `make update` installed `c29c9bb`; the daemon
+updated the tablet app itself. `uscreen reset-guard`, restart at 15:40: display up, no freeze.
+
+Restart test at 15:41:46 (the step that crashed GNOME): the old daemon logged "spacing out display
+hotplugs - waiting 5992ms", the new one "waiting 5802ms"; the display came back at 15:42:03 with
+DPMS ON straight away (no DPMS OFF), 0 `flip_done` timeouts, same GNOME Shell process.
+Drawback: after a restart the tablet's picture now takes about 8 to 16 s to return instead of 4.
+
+90 Hz, Chrome closed, `c29c9bb`:
+
+| Run | grabs/s | req to ready ms | grab ms | convert ms | E2E p50 ms | avg MHz |
+|---|---|---|---|---|---|---|
+| scroll | 80.7 | 4.4 | 3.9 | 3.2 | 33.7 | 1986 |
+| scroll + mouse | 50.6 | 17.5 | 9.6 | 10.6 | 78.8 | 1076 |
+| scroll + mouse, repeat | 85.9 | 5.5 | 2.4 | 2.2 | 31.5 | 1849 |
+| move | 71.4 | 8.6 | 3.1 | 2.1 | 31.5 | 1994 |
+
+The one bad run had the CPU averaging 1076 MHz; the repeat at 1849 MHz was the best run of the day.
+So with Chrome closed 90 Hz is close to record 107 (88 grabs/s, 30 ms), and the rest is CPU clock.
+
+`uscreen tune --secs 8` (not applied), 15:45 to 15:49:
+
+| Setting | fps | lag p50 ms | p95 ms |
+|---|---|---|---|
+| h264_vaapi q24 (current) | 77.5 | 30.9 | 38.8 |
+| hevc_vaapi q24 | 74.4 | 96.6 | 117.3 |
+| hevc_vaapi 10-bit | skipped: 8-bit only in UScreen Pro | | |
+| h264_vaapi q18 | 75.8 | 30.6 | 40.2 |
+| h264_vaapi q21 | 81.2 | 33.1 | 45.4 |
+| h264_vaapi q27 | 75.5 | 33.1 | 44.4 |
+
+Bitrate ceilings were skipped (h264_vaapi runs at constant quality). Winner: the current setting.
+
+## Encoder limits (from the code and today's runs)
+
+- `h264_vaapi` (Intel/AMD): the only zero-copy path; the helper encodes straight from the EVDI
+  buffers (`helper_encodes`). 8-bit only. Best here: about 31 ms.
+- `hevc_vaapi`: goes through ffmpeg with extra copies; about 3 times the lag here (97 ms). 8-bit
+  only in UScreen Pro.
+- `h264_nvenc` / `hevc_nvenc` (NVIDIA): ffmpeg path, not zero-copy; 10-bit only with hevc_nvenc.
+  Not testable on this laptop (no NVIDIA GPU).
+- `libx264` (software): left out by default; at 2560x1600 it loads the CPU enough to make the
+  desktop stutter. Fallback only when no hardware encoder exists.
+- On every encoder, GNOME's own full-frame CPU copy into EVDI comes first and cannot be avoided.
+
+## Not done
+
+- Chrome reopened as the real-world reference.
+- Lower resolution (1920x1200): changes the tablet's desktop layout, so it waits for the owner.
+  `--stream-scale 2` would not help the main cost, because GNOME still copies the full frame.
+- Making the tuner run on its own per device (design choice for the owner).
 - Research into mutter copy-mode options.
 
 ## How to undo
@@ -117,5 +181,8 @@ grab 1.7, convert 1.9, end to end about 30 ms.
 - Config: `cp ~/.local/share/uscreen-backups/config-before-r115-1459.toml ~/.config/uscreen/config.toml`
   (only the order of tablet sections differs today).
 - Installed build backups from record 114: `~/.local/share/uscreen-backups/before-install-1346-r114/`.
-- The pushed branch can be deleted with `git push origin --delete fix/decoder-recovery`.
+- The pushed branches can be deleted with `git push origin --delete fix/decoder-recovery` and
+  `git push origin --delete perf/r115-tablet-lag`.
+- Guard fix: copy the four binaries from `before-install-1535-r115` back to `~/.local/bin/` and
+  restart `uscreen.service`, or revert commit `c29c9bb`.
 - Chrome: reopen it normally.
