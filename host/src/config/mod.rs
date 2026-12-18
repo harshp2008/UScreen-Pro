@@ -83,6 +83,10 @@ pub struct FileConfig {
     /// installed by the daemon; updating stays with you or your package
     /// manager. One HTTPS request a day to api.github.com.
     pub check_updates: bool,
+    /// Warn on the desktop when memory stays nearly full for 10 s, naming the
+    /// three apps using the most (record 123). Reads /proc/pressure every 2 s;
+    /// never closes or changes anything. Off: no warning.
+    pub memory_watchdog: bool,
     /// How many tablets may be attached at once, each as its own virtual
     /// screen. Needs that many EVDI devices: the installer sets
     /// initial_device_count to match. 1 keeps everything exactly as before.
@@ -270,6 +274,7 @@ impl Default for FileConfig {
             ten_bit: false,
             require_token: true,
             check_updates: true,
+            memory_watchdog: true,
             max_tablets: 1,
             wifi_address: String::new(),
             vaapi_device: String::new(),

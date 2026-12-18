@@ -8,6 +8,7 @@ pub mod guard;
 pub mod runtime;
 pub mod session;
 pub mod tray;
+pub mod pressure;
 pub mod update;
 
 use anyhow::Result;
@@ -489,6 +490,12 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
             }
         }
     });
+
+    if file_cfg.memory_watchdog {
+        tokio::spawn(pressure::run());
+    } else {
+        info!("Pressure watchdog off (memory_watchdog = false)");
+    }
 
     let (update_tx, update_rx) = watch::channel::<update::Available>(None);
     let update_handle = if file_cfg.check_updates {
