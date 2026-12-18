@@ -135,6 +135,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [116](/UScreen-Pro/experiments/116-pointer-wiggle-in-chrome-a-pointer-that-vanished-over-the-uscreen-pro/) | Pointer wiggle in Chrome, a pointer that vanished over the UScreen Pro window, and... | do not build it now. The things that actually made Chrome feel bad were the pointer |
 | [117](/UScreen-Pro/experiments/117-why-dragging-a-window-onto-the-tablet-stutters-but-dragging-it-back-do/) | Why dragging a window onto the tablet stutters but dragging it back does not | not recorded |
 | [118](/UScreen-Pro/experiments/118-which-tablet-setting-stops-the-drag-stutter-scale-and-resolution-tests/) | Which tablet setting stops the drag stutter (scale and resolution tests) | not recorded |
+| [119](/UScreen-Pro/experiments/119-a-patched-gnome-compositor-for-uscreen-research-only/) | A patched GNOME compositor for UScreen (research only) | do not run a patched compositor yet; move UScreen onto GNOME's own virtual monitor first, then patch only what the API cannot do. |
 
 ## Sources
 
