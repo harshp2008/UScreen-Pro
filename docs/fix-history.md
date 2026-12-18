@@ -16,7 +16,7 @@ the APK, `config.toml` and a `SHA256SUMS` file; the record's "How to undo" secti
 
 | Date | What you see | Why it happened | What changed | Record | Commit, branch | Backup |
 |---|---|---|---|---|---|---|
-| 18 Dec 2026 | Dragging a window from the laptop to the tablet drops the tablet to 3 to 25 fps for several seconds; the other way is fine. A game in Chrome dips to 35 fps | Under investigation. Measured so far: the laptop is at its power limit (GPU throttle reason PL1, GPU down to 350 MHz) and 97 to 102 °C; UScreen runs at lower priority than apps on purpose (Nice 5, CPUWeight 50); GNOME copies every tablet frame on the CPU | Nothing yet | 117 | none | none |
+| 18 Dec 2026 | Dragging a window from the laptop to the tablet drops the tablet to 3 to 25 fps for several seconds; the other way is fine. A game in Chrome dips to 35 fps | GNOME gives a window the highest scale of any screen it touches. When the window first touches the tablet (1.75x), Chrome redraws at about 3x the pixels and GNOME's main thread runs at 100 % for about 1 to 1.5 s, while the window is on the tablet's slow path. Going back, the switch to 1x happens only after the window has left the tablet, so it shows up on the laptop as a small dip. On top of that, the CPU overheats and slows itself (about 10 400 times since boot, down to about 270 MHz during his drags), which makes the whole laptop lag | Nothing yet. Priority bump dropped (it can't help when the chip slows itself). Balanced and Performance measured the same. Next: test the tablet at scale 1 with the same layout size | [117](../experiments_and_findings/117_drag_lag_scale_switch_and_heat.md) | none | none |
 | 18 Dec 2026 | No pointer over the UScreen Pro window on the tablet (it shows over Chrome) | The laptop sends each pointer's picture once per connection; it often arrived before the tablet's screen was ready and was thrown away | Keep the picture, show it when the screen is ready, draw a built-in arrow if a picture is missing | [116](../experiments_and_findings/116_cursor_wiggle_and_invisible_pointer.md) | `8169905`, `fix/r116-cursor-wiggle` | `before-install-1622-r116b` |
 | 18 Dec 2026 | The pointer wiggles against the mouse in Chrome on the tablet | With Chrome on the tablet, GNOME reported pointer moves 40 to 160 ms apart; the tablet guessed ahead, eased back and jumped forward | Catch-up mode: when moves come unevenly, no guessing past the newest move | [116](../experiments_and_findings/116_cursor_wiggle_and_invisible_pointer.md) | `d6c5026`, `fix/r116-cursor-wiggle` | `before-install-1610-r116` |
 | 18 Dec 2026 | GNOME Shell crashed (blank screen) after the tablet display was removed and re-added quickly | Re-adding the display about 3 s after removing it froze mutter on an EVDI page flip for 10 s, then Xwayland hit a fatal error | Wait 8 s before re-adding (also across restarts); after a stall, remove the display only once the compositor answers again | [115](../experiments_and_findings/115_tablet_lag_load_and_heat.md) | `c29c9bb`, `perf/r115-tablet-lag` | `before-install-1535-r115` |
@@ -36,6 +36,11 @@ the APK, `config.toml` and a `SHA256SUMS` file; the record's "How to undo" secti
   is the example: cache first, then look for who should show it.
 - **Heat and power limits look like software lag.** Check `package_throttle_count` and the GPU's
   `throttle_reason_*` files before changing code (records 115, 117).
+- **Mixed scales cost a redraw at the screen edge.** A window touching the 1.75x tablet is redrawn at
+  1.75x at once, and back to 1x only when it has left the tablet fully. A lag that happens in one
+  direction only is likely this (record 117).
+- **Test with a real drag, not only scripted moves.** Script moves did not show the 3 fps stutter;
+  a virtual-mouse drag across the edge did (record 117).
 - **Never re-add the display quickly after removing it.** The guard waits 8 s (record 115).
 - **`make update` restarts the UScreen Pro window, which reopens on the laptop screen.** Move it back
   before testing anything over it (record 116).

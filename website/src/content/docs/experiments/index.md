@@ -133,6 +133,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [114](/UScreen-Pro/experiments/114-the-tablet-s-picture-fell-back-to-the-cpu-decoder-and-stayed-there/) | The tablet's picture fell back to the CPU decoder and stayed there | not recorded |
 | [115](/UScreen-Pro/experiments/115-tablet-lag-under-load-chrome-heat-60-vs-90-hz-and-a-gnome-shell-crash/) | Tablet lag under load: Chrome, heat, 60 vs 90 Hz, and a GNOME Shell crash | not recorded |
 | [116](/UScreen-Pro/experiments/116-pointer-wiggle-in-chrome-a-pointer-that-vanished-over-the-uscreen-pro/) | Pointer wiggle in Chrome, a pointer that vanished over the UScreen Pro window, and... | do not build it now. The things that actually made Chrome feel bad were the pointer |
+| [117](/UScreen-Pro/experiments/117-why-dragging-a-window-onto-the-tablet-stutters-but-dragging-it-back-do/) | Why dragging a window onto the tablet stutters but dragging it back does not | not recorded |
 
 ## Sources
 
