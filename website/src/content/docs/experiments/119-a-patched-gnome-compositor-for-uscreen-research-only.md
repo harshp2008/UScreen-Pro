@@ -257,6 +257,13 @@ re-render spike from section 1. Only the second was measured (records 117, 118).
 - https://bugs.kde.org/show_bug.cgi?id=448792
 - Records 17, 56, 104, 115, 117, 118 in this folder.
 
+### Owner decision (18 Dec 2026, 18:05 IST / 12:35 UTC)
+
+- Decision 1 answered: UScreen moves to GNOME's built-in virtual screen (ScreenCast RecordVirtual) first. EVDI stays as the fallback for other Linux setups ("better support on Ubuntu/GNOME, mediocre elsewhere").
+- He stays on Ubuntu 24.04 for now and wants it made as livable as possible: guard against RAM and CPU filling up, and make UI size and scroll feel the same on both screens (scale differences).
+- No compositor patch work for now. Decisions 2 (when the scale switches) and 3 (when to move to 26.04) stay open.
+- The virtual-screen work belongs to the UScreen thread, not this research record.
+
 
 ## Not verified
 
