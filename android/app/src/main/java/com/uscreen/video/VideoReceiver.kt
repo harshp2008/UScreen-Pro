@@ -317,6 +317,15 @@ class VideoReceiver {
     @Volatile var formatWidth = 1920
     @Volatile var formatHeight = 1080
 
+    /** The real picture size, from the decoder's output crop; 0 until the first frame says. */
+    @Volatile private var streamW = 0
+    @Volatile private var streamH = 0
+    /** The input size the sharpen pass was built for at the last setup (0 when it is off). */
+    @Volatile private var sharpenInW = 0
+    @Volatile private var sharpenInH = 0
+    /** Set when the GL pass could not start on this device; stops a rebuild loop. */
+    @Volatile private var sharpenBroken = false
+
     /** Frame rate the host is configured to send, used to size decoder hints. */
     @Volatile var streamFps = Prefs.DEFAULT_FPS
 
@@ -327,6 +336,12 @@ class VideoReceiver {
     @Volatile var currentMbps = 0f; private set
 
     private val surfaceReady = AtomicBoolean(false)
+    /** Size of the SurfaceView in pixels, to tell whether the stream is smaller than the screen. */
+    @Volatile private var outputPixels = 0L
+    /** Upscale and sharpen pass between the decoder and the screen, when one is running (record 119). */
+    private var sharpen: SharpenRenderer? = null
+    /** The owner's choice from Settings: true = sharpen a stream smaller than the screen. */
+    @Volatile var sharpenWanted = true
     private val pendingSurface = AtomicReference<Surface?>(null)
 
     /**
@@ -351,6 +366,7 @@ class VideoReceiver {
             return
         }
         pendingSurface.set(surface)
+        outputPixels = surfaceView.width.toLong() * surfaceView.height.toLong()
         surfaceReady.set(true)
         Log.i(TAG, "Surface stored, ready for codec setup")
 
@@ -469,7 +485,28 @@ class VideoReceiver {
             if (fakeHw == "refuse" && decoderTier < 2) {
                 throw IllegalStateException("test switch debug.uscreen.fake_hw=refuse")
             }
-            codec.configure(format, surface, null, 0)
+            // A stream smaller than the screen goes through the sharpen pass, which then draws
+            // onto the SurfaceView; otherwise the decoder draws onto it directly as before.
+            // formatWidth/formatHeight is only the screen-size hint; the real stream size is known
+            // once the decoder's first output format arrives (see INFO_OUTPUT_FORMAT_CHANGED).
+            val sharpenMode = effectiveSharpenMode()
+            val inW = streamW
+            val inH = streamH
+            sharpenInW = 0
+            sharpenInH = 0
+            val target = if (sharpenMode != SharpenRenderer.MODE_OFF && inW > 0 && inH > 0 &&
+                inW.toLong() * inH.toLong() < outputPixels
+            ) {
+                sharpen = SharpenRenderer.create(surface, inW, inH, sharpenMode)
+                if (sharpen != null) { sharpenInW = inW; sharpenInH = inH } else sharpenBroken = true
+                sharpen?.inputSurface ?: surface
+            } else surface
+            DecoderLog.event(
+                "sharpen",
+                if (sharpen != null) "${SharpenRenderer.modeName(sharpenMode)} ${inW}x$inH to the screen"
+                else "off (${SharpenRenderer.modeName(sharpenMode)} asked, stream ${inW}x$inH, screen $outputPixels px)"
+            )
+            codec.configure(format, target, null, 0)
             codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
 
             // Fires when a frame has actually reached the output surface —
@@ -518,6 +555,8 @@ class VideoReceiver {
             // refusal became permanent.
             DecoderLog.event("configure_failed", "${created?.name ?: "no decoder"} tier $decoderTier: ${describe(e)}")
             try { created?.release() } catch (_: Exception) {}
+            sharpen?.release()
+            sharpen = null
             frameCallbackThread?.quitSafely()
             frameCallbackThread = null
             // Step down the same ladder a stalling decoder does, instead of
@@ -573,6 +612,7 @@ class VideoReceiver {
                         if (rendered <= 2) Log.i(TAG, "Rendered output frame #$rendered")
                     } else if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         Log.i(TAG, "Decoder output format: ${codec.outputFormat}")
+                        noteStreamSize(codec.outputFormat)
                     }
                 } catch (e: Exception) {
                     failCodec(codec, e)
@@ -952,9 +992,72 @@ class VideoReceiver {
                 try { it.release() } catch (_: Exception) {}
             }
             mediaCodec = null
+            // After the decoder: it must stop drawing into the pass's surface first.
+            sharpen?.release()
+            sharpen = null
             frameCallbackThread?.quitSafely()
             frameCallbackThread = null
         }
+    }
+
+    /**
+     * The decoder told us the real picture size. When the sharpen choice for that size differs
+     * from what the decoder was built with (on vs off, or a different input size), rebuild once.
+     * Runs on the output thread, so the rebuild goes to its own thread.
+     */
+    private fun noteStreamSize(fmt: MediaFormat) {
+        val w = try {
+            if (fmt.containsKey("crop-right")) fmt.getInteger("crop-right") - fmt.getInteger("crop-left") + 1
+            else fmt.getInteger(MediaFormat.KEY_WIDTH)
+        } catch (_: Exception) { return }
+        val h = try {
+            if (fmt.containsKey("crop-bottom")) fmt.getInteger("crop-bottom") - fmt.getInteger("crop-top") + 1
+            else fmt.getInteger(MediaFormat.KEY_HEIGHT)
+        } catch (_: Exception) { return }
+        if (w <= 0 || h <= 0) return
+        streamW = w
+        streamH = h
+        val mode = effectiveSharpenMode()
+        val wanted = !sharpenBroken && mode != SharpenRenderer.MODE_OFF &&
+            w.toLong() * h.toLong() < outputPixels
+        val active = sharpenInW > 0
+        if (wanted != active || (active && (sharpenInW != w || sharpenInH != h))) {
+            DecoderLog.event("sharpen", "stream is ${w}x$h, rebuilding for the sharpen choice")
+            Thread { resetCodec("stream size ${w}x$h") }.start()
+        }
+    }
+
+    /**
+     * Settings changed the sharpen choice: rebuild the decoder so the new path takes effect.
+     */
+    fun setSharpen(wanted: Boolean) {
+        if (sharpenWanted == wanted) return
+        sharpenWanted = wanted
+        if (mediaCodec != null) Thread { resetCodec(if (wanted) "sharpen on" else "sharpen off") }.start()
+    }
+
+    /**
+     * The owner's setting, unless the test switch `debug.uscreen.sharpen` (off, sgsr or bilinear,
+     * set with `adb shell setprop`) says otherwise. bilinear runs the same GL path without the
+     * sharpening, to measure the path's own cost.
+     */
+    private fun effectiveSharpenMode(): Int {
+        val prop = readProp("debug.uscreen.sharpen")
+        return when (prop) {
+            "off" -> SharpenRenderer.MODE_OFF
+            "sgsr" -> SharpenRenderer.MODE_SGSR
+            "bilinear" -> SharpenRenderer.MODE_BILINEAR
+            else -> if (sharpenWanted) SharpenRenderer.MODE_SGSR else SharpenRenderer.MODE_OFF
+        }
+    }
+
+    private fun readProp(name: String): String = try {
+        val proc = Runtime.getRuntime().exec(arrayOf("getprop", name))
+        val value = proc.inputStream.bufferedReader().readText().trim()
+        proc.waitFor()
+        value
+    } catch (_: Exception) {
+        ""
     }
 
     /** Rebuilds the decoder on the current surface, if there is a valid one. */

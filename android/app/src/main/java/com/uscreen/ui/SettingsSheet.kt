@@ -81,8 +81,10 @@ fun SettingsSheet(
     onOpenPairingGuide: () -> Unit = {},
     onExitApp: () -> Unit = {},
     onDisconnect: () -> Unit = {},
+    onSharpenChange: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    var sharpenUpscale by remember { mutableStateOf(prefs?.sharpenUpscale ?: true) }
     var autoConnect by remember { mutableStateOf(prefs?.autoConnect ?: true) }
     var bitrateMbps by remember {
         mutableStateOf((prefs?.bitrateKbps ?: Prefs.DEFAULT_BITRATE_KBPS) / 1000f)
@@ -240,6 +242,16 @@ fun SettingsSheet(
                                 "FPS and bandwidth in the corner.",
                                 hostConfig.showStats,
                                 { onSetting("show_stats", it) }
+                            )
+                            SwitchRow(
+                                "Sharpen lower-resolution picture",
+                                "When the computer sends fewer pixels than this screen has, sharpen it on the tablet's GPU instead of a plain stretch.",
+                                sharpenUpscale,
+                                {
+                                    sharpenUpscale = it
+                                    prefs?.sharpenUpscale = it
+                                    onSharpenChange(it)
+                                }
                             )
                         }
                         if (mode == HostConfig.MODE_TOUCHPAD) {

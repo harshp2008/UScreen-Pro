@@ -118,6 +118,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("fps", DEFAULT_FPS)
         set(v) = sp.edit().putInt("fps", v).apply()
 
+    /** Sharpen the picture when the computer sends fewer pixels than this screen has (record 119). */
+    var sharpenUpscale: Boolean
+        get() = sp.getBoolean("sharpen_upscale", true)
+        set(v) = sp.edit().putBoolean("sharpen_upscale", v).apply()
+
     var showStats: Boolean
         get() = sp.getBoolean("show_stats", false)
         set(v) = sp.edit().putBoolean("show_stats", v).apply()

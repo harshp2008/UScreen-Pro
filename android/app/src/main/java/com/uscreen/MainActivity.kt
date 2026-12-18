@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity() {
         com.uscreen.video.DecoderLog.init(this)
         videoReceiver = VideoReceiver().also {
             it.onSoftwareDecoding = { on -> runOnUiThread { softwareDecoding = on } }
+            it.sharpenWanted = prefs.sharpenUpscale
         }
         touchCapture = TouchCapture().also {
             it.setTouchEnabled(hostConfig.touchInput || hostConfig.inputMode == HostConfig.MODE_TOUCHPAD)

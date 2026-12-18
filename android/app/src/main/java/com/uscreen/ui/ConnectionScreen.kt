@@ -521,6 +521,7 @@ fun UScreenMain(
                 prefs = prefs,
                 hostConfig = hostConfig,
                 onSetting = onSetting,
+                onSharpenChange = { videoReceiver?.setSharpen(it) },
                 onApply = { bitrateKbps, newFps ->
                     prefs?.bitrateKbps = bitrateKbps
                     prefs?.fps = newFps
