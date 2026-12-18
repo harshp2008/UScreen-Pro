@@ -918,6 +918,21 @@ class TouchCapture {
     }
 
     /**
+     * Pass one video-decoder event to the laptop, which writes it to its journal as
+     * "tablet decoder: …" (record 114). Dropped while offline; the tablet's own decoder log
+     * keeps it either way.
+     */
+    fun sendDecoderEvent(event: String, detail: String) {
+        if (!isConnected) return
+        val msg = JSONObject().apply {
+            put("type", "decoder_event")
+            put("event", event)
+            put("detail", detail)
+        }
+        webSocket?.send(msg.toString())
+    }
+
+    /**
      * Tell the host a setting was changed on this tablet (`touchpad_mode`, `immersive_mode`,
      * `battery_saver_on_disconnect`). The host stores it as this device's override and answers with a
      * `config_update`, which is what the UI follows. Dropped while offline: the host is the source of

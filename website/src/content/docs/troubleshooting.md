@@ -279,6 +279,26 @@ Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
   [record 111](/UScreen-Pro/experiments/111-the-phone-or-tablet-decides-a-disconnect-button-and-safe-wi-fi-for-old/); reverting that
   commit brings back the earlier behaviour (fixed port 5555 for `uscreen wifi`, one global address).
 
+## The tablet's picture lags and a "Slower picture" note shows
+
+- **What it means:** the tablet's video chip stopped decoding and the app moved to Android's
+  software decoder, which runs on the CPU at about 70 ms a frame instead of about 20. The picture
+  then runs behind the mouse, sometimes by a second or two.
+- **What the app does now:** it tries the chip again after 30 s, then after 1, 2, 4 and 8 minutes,
+  then every 10 minutes, and the note goes away by itself once the chip works. A decoder that was
+  only rebuilt no longer counts as the chip failing, because the laptop now sends it the setup info
+  and a full picture straight away.
+- **If it keeps coming back:** restart the tablet. On 18 December 2026 the chip's service on the
+  tablet answered "out of memory" even to a fresh app, and only a restart cleared it.
+- **What to send with a report:** the tablet's decoder log
+  (`adb pull /sdcard/Android/data/<app id>/files/diag/`, no root needed) and the laptop's lines
+  `journalctl --user -u uscreen | grep -E "tablet decoder|keyframe|lagged"`. The once-a-minute
+  `summary` line counts the decoders built since the tablet booted.
+- **Testing it on purpose:** `adb shell setprop debug.uscreen.fake_hw stall` (or `stuck`, or
+  `refuse`) makes the chip pretend to fail; `adb shell setprop debug.uscreen.fake_hw ""` stops it.
+- **Undo:** the change and its details are in [record 114](/UScreen-Pro/experiments/); reverting that commit brings back the old
+  behaviour (software until the app is closed).
+
 ## FAQ
 
 **Does it need Wi-Fi or USB tethering?** No. A data cable with USB debugging is enough; Wi-Fi is optional.
@@ -297,3 +317,4 @@ Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
 - `host/src/cli/doctor/` (what the doctor checks)
 - `experiments_and_findings/100_hover_park_and_recorder.md`, `101_click_slop.md`, `102_pen_menu_and_desktop_layer.md`, `103_scanout_capture_dropped.md`, `104_screenshots_slow_with_virtual_displays.md`
 - `experiments_and_findings/107_cursor_research_baseline.md` (side effects found on 17 December 2026)
+- `experiments_and_findings/114_decoder_fell_back_to_cpu.md` (the tablet falling back to the CPU decoder, 18 December 2026)

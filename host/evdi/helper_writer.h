@@ -197,6 +197,14 @@ static void *writer_thread(void *arg) {
       g_full_refresh_req = 0;
       mark_all_dirty();
     }
+    if (g_idr_req) {
+      /* Record 114: the next frame out is a keyframe with SPS/PPS, and every row is marked
+         changed so that frame is written now rather than at the next damage. */
+      g_idr_req = 0;
+      g_enc_force_idr = 1;
+      mark_all_dirty();
+      fprintf(stderr, "[evdi-helper] keyframe requested by the daemon\n");
+    }
     if (!g_buffers_ready) {
       pthread_mutex_unlock(&g_swap_mutex);
       continue;

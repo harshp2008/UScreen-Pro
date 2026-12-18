@@ -88,6 +88,8 @@ fun UScreenMain(
     isDeviceLocked: Boolean = false,
     hostVersion: String? = null,
     hostNotice: HostNotice? = null,
+    /** The picture is on the slower software decoder while the video chip is retried (record 114). */
+    softwareDecoding: Boolean = false,
     unpairedByHost: Boolean = false,
     /** The per-device settings the host pushed (touchpad, immersive, battery saver). */
     hostConfig: HostConfig = HostConfig(),
@@ -428,6 +430,24 @@ fun UScreenMain(
 
         HostNoticeOverlay(hostNotice)
         if (unpairedByHost) UnpairedBanner()
+        if (softwareDecoding && isConnected) {
+            // Small and out of the way on purpose: it takes no touches, and it goes away on its
+            // own once the video chip is working again.
+            Surface(
+                color = Color(0xB3000000),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            ) {
+                Text(
+                    text = "Slower picture: the video chip stopped, trying it again",
+                    fontSize = 12.sp,
+                    color = OnSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
 
         val showSettingsHandle = !immersiveOn || !(isConnected || touchpadOn)
 

@@ -60,6 +60,13 @@ static void handle_signal(int sig) {
    (artifacts) after a client reconnect. */
 static volatile sig_atomic_t g_full_refresh_req = 0;
 
+/* Set from the SIGWINCH handler (record 114): the daemon has a client that needs a keyframe now,
+   a tablet that reconnected, rebuilt its decoder or fell behind. Until this, a reconnect in the
+   helper-encode path waited for the next scheduled keyframe, up to a second at full rate and
+   far longer on a still screen. SIGWINCH because its default action is to be ignored, so a
+   newer daemon can never kill an older helper with it. Consumed by the writer thread. */
+static volatile sig_atomic_t g_idr_req = 0;
+
 /*
  * SIGUSR1 throttles capture to the 1 fps standby rate; SIGUSR2 restores the normal rate and asks the writer thread for a full refresh.
  */
@@ -69,5 +76,7 @@ static void handle_throttle(int sig) {
   } else if (sig == SIGUSR2) {
     g_throttled = 0;
     g_full_refresh_req = 1;
+  } else if (sig == SIGWINCH) {
+    g_idr_req = 1;
   }
 }

@@ -120,6 +120,15 @@ pub enum InputEvent {
     /// Foreground hello/reconnect ping from the device app onStart/onResume.
     #[serde(rename = "ping")]
     Ping,
+    /// Something happened to the tablet's video decoder (record 114): built, released, reset,
+    /// stalled, moved to or from the software decoder, or a periodic summary. Logged as it
+    /// arrives, so the laptop's journal holds the tablet's side of a lag as well.
+    #[serde(rename = "decoder_event")]
+    DecoderEvent {
+        event: String,
+        #[serde(default)]
+        detail: String,
+    },
     /// Explicit preferred transport requested by the APK ("auto", "usb", "wifi")
     #[serde(rename = "preferred_transport")]
     PreferredTransport { transport: String },

@@ -52,6 +52,8 @@ class MainActivity : AppCompatActivity() {
     /** Set when the host forgot this device; survives restarts until the host talks to us again. */
     private var unpairedByHost by mutableStateOf(false)
     private var showThanks by mutableStateOf(false)
+    /** The picture is on the software decoder for now; a small note says so (record 114). */
+    private var softwareDecoding by mutableStateOf(false)
     private var videoReceiver: VideoReceiver? = null
     private var touchCapture: TouchCapture? = null
     private lateinit var prefs: Prefs
@@ -250,7 +252,10 @@ class MainActivity : AppCompatActivity() {
 
         dimmer = ScreenDimmer({ window }, this)
         hostConfig = HostConfig.fromPrefs(prefs)
-        videoReceiver = VideoReceiver()
+        com.uscreen.video.DecoderLog.init(this)
+        videoReceiver = VideoReceiver().also {
+            it.onSoftwareDecoding = { on -> runOnUiThread { softwareDecoding = on } }
+        }
         touchCapture = TouchCapture().also {
             it.setTouchEnabled(hostConfig.touchInput || hostConfig.inputMode == HostConfig.MODE_TOUCHPAD)
             it.setTouchpadMode(hostConfig.inputMode == HostConfig.MODE_TOUCHPAD)
@@ -316,6 +321,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        com.uscreen.video.DecoderLog.sink = { event, detail -> touchCapture?.sendDecoderEvent(event, detail) }
         touchCapture?.onHostNotice = { notice ->
             runOnUiThread { hostNotice = notice }
         }
@@ -377,6 +383,7 @@ class MainActivity : AppCompatActivity() {
                     isDeviceLocked = isDeviceLocked,
                     hostVersion = hostVersion,
                     hostNotice = hostNotice,
+                    softwareDecoding = softwareDecoding,
                     unpairedByHost = unpairedByHost,
                     hostConfig = hostConfig,
                     hostOffline = hostOffline,

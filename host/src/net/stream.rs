@@ -186,6 +186,10 @@ impl StreamServer {
         // open this port, and before the check it could force a keyframe, which costs the
         // real tablet a burst of bitrate, as often as it liked.
         idr_wanted.store(true, Ordering::SeqCst);
+        static ATTACHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let attach_no = ATTACHES.fetch_add(1, Ordering::Relaxed) + 1;
+        let attached_at = std::time::Instant::now();
+        info!("Video client attached (#{} since the daemon started), keyframe requested", attach_no);
 
         // Cap the kernel send buffer. Linux auto-tunes this into the megabytes,
         // which on a link slower than the encoder means frames sit invisibly in
@@ -221,6 +225,9 @@ impl StreamServer {
         // New clients can only start decoding at an IDR
         let mut wait_for_idr = true;
         let mut dropped: u64 = 0;
+        // When the current wait for a keyframe began, and whether it is this client's first.
+        let mut waiting_since = attached_at;
+        let mut first_keyframe = true;
 
         loop {
             let next = tokio::select! {
@@ -234,8 +241,12 @@ impl StreamServer {
                 Some(r) => match r {
                     Ok(d) => d,
                     Err(broadcast::error::RecvError::Lagged(n)) => {
-                        warn!("Client lagged {} frames, resuming at next IDR", n);
+                        warn!("Client lagged {} frames, asking for a keyframe", n);
                         wait_for_idr = true;
+                        // Record 114: ask for one now instead of waiting for the next
+                        // scheduled keyframe, which cost up to two seconds of frozen picture.
+                        idr_wanted.store(true, Ordering::SeqCst);
+                        waiting_since = std::time::Instant::now();
                         continue;
                     }
                     Err(broadcast::error::RecvError::Closed) => break,
@@ -260,8 +271,12 @@ impl StreamServer {
                 match rx.try_recv() {
                     Ok(p) => batch.push(p),
                     Err(broadcast::error::TryRecvError::Lagged(n)) => {
-                        warn!("Client lagged {} frames, resuming at next IDR", n);
+                        warn!("Client lagged {} frames, asking for a keyframe", n);
                         wait_for_idr = true;
+                        // Record 114: ask for one now instead of waiting for the next
+                        // scheduled keyframe, which cost up to two seconds of frozen picture.
+                        idr_wanted.store(true, Ordering::SeqCst);
+                        waiting_since = std::time::Instant::now();
                         batch.clear();
                     }
                     Err(_) => break,
@@ -296,8 +311,16 @@ impl StreamServer {
                         dropped += 1;
                         continue;
                     }
-                    if dropped > 0 {
-                        info!("Resumed at IDR after dropping {} frames", dropped);
+                    let waited_ms = waiting_since.elapsed().as_millis();
+                    if first_keyframe {
+                        info!(
+                            "First keyframe sent to client #{} {} ms after it attached ({} frames skipped)",
+                            attach_no, waited_ms, dropped
+                        );
+                        first_keyframe = false;
+                        dropped = 0;
+                    } else if dropped > 0 {
+                        info!("Resumed at IDR after dropping {} frames ({} ms)", dropped, waited_ms);
                         dropped = 0;
                     }
                     wait_for_idr = false;

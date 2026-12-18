@@ -369,6 +369,21 @@ impl CaptureManager {
             let mut guard_tripped = false;
             let card = self.helper_card;
 
+            // Record 114: when the helper encodes, nothing else reads `idr_wanted`, so a tablet
+            // that reconnected or rebuilt its decoder waited for the next scheduled keyframe.
+            // Polled rather than notified because the stream server only holds the flag.
+            let helper_takes_idr_requests = super::helper::helper_encodes(&self.config)
+                && !cfg!(feature = "inproc-encoder");
+            let mut idr_poll = tokio::time::interval(tokio::time::Duration::from_millis(15));
+            idr_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            // An interval, not a sleep made afresh each turn of the loop: with the 15 ms poll
+            // above, a new 1 s sleep would never get to finish.
+            let mut health_check = tokio::time::interval_at(
+                tokio::time::Instant::now() + tokio::time::Duration::from_millis(1000),
+                tokio::time::Duration::from_millis(1000),
+            );
+            health_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
             // Events that need no restart at all send us back here without
             // rebuilding the encoder, which now owns the stream and must not be
             // torn down for something spurious.
@@ -484,7 +499,18 @@ impl CaptureManager {
                         self.shutdown().await;
                         return Ok(());
                     }
-                    _ = tokio::time::sleep(tokio::time::Duration::from_millis(1000)) => {
+                    _ = idr_poll.tick(), if helper_takes_idr_requests => {
+                        if self.idr_wanted.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                            if let Some(pid) = self.helper_child.as_ref().and_then(|c| c.id()) {
+                                unsafe {
+                                    libc::kill(pid as libc::pid_t, libc::SIGWINCH);
+                                }
+                                info!("Keyframe requested from the helper (record 114)");
+                            }
+                        }
+                        resume_same_encoder = true;
+                    }
+                    _ = health_check.tick() => {
                         let mut needs_respawn = false;
                         if let Some(ref mut child) = self.helper_child {
                             if let Ok(Some(st)) = child.try_wait() {

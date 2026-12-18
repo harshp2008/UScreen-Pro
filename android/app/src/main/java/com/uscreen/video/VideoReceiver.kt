@@ -65,6 +65,14 @@ class VideoReceiver {
 
         /** Frames of arrival history kept for the decode-time split. */
         const val ARRIVAL_RING = 64
+
+        /** First wait before trying the hardware decoder again from software (record 114). */
+        const val HW_RETRY_FIRST_MS = 30_000L
+        /** Longest wait between tries; each failed try doubles the wait up to this. */
+        const val HW_RETRY_MAX_MS = 600_000L
+        /** "Could not get an input buffer" resets that count as one stall, and the window. */
+        const val STUCKS_PER_STALL = 3
+        const val STUCK_WINDOW_NS = 20_000_000_000L
     }
 
     private var socket: Socket? = null
@@ -152,6 +160,43 @@ class VideoReceiver {
     @Volatile private var decoderTier = 0
 
     /**
+     * The decoder in use has had the stream's setup info (SPS/PPS), from a config packet or inside
+     * a keyframe. Until then it cannot show anything, and that silence is not the chip failing:
+     * on 18 Dec a decoder rebuilt mid-stream got only follow-on frames, showed nothing, and the
+     * silence pushed the tablet onto the software decoder for good (record 114).
+     */
+    @Volatile private var decoderHasConfig = false
+    /** nanoTime of recent "no input buffer for 200 ms" resets (receive thread only). */
+    private val stuckTimes = ArrayDeque<Long>()
+    /** When the decoder last moved to software (nanoTime); 0 while on hardware or retrying it. */
+    @Volatile private var softwareSinceNanos = 0L
+    /** Wait before the next try of the hardware decoder; doubles after each failed try. */
+    @Volatile private var hwRetryDelayMs = HW_RETRY_FIRST_MS
+    /** A try of the hardware decoder is running: one failure sends it straight back to software. */
+    @Volatile private var hwRetryInFlight = false
+    @Volatile private var outputsSinceRetry = 0
+    /** Fired with true when the picture moves to the software decoder, false when it is back on hardware. */
+    var onSoftwareDecoding: ((Boolean) -> Unit)? = null
+    /**
+     * Test-only failure, read from the `debug.uscreen.fake_hw` system property each time a
+     * decoder is built. Only `adb shell setprop` can set a debug.* property, so a user never hits
+     * it. "stall": the hardware decoder's frames are thrown away unseen; "stuck": it never frees an
+     * input buffer; "refuse": it refuses to start. Software decoding is never affected.
+     */
+    @Volatile private var fakeHw = ""
+    /** Why the decoder that failCodec reported failed, for the log. */
+    @Volatile private var failedReason = ""
+
+    // Counters for the log, since the app started.
+    @Volatile private var builtThisRun = 0
+    @Volatile private var releasedThisRun = 0
+    @Volatile private var resetsThisRun = 0
+    @Volatile private var stallsThisRun = 0
+    @Volatile private var stucksThisRun = 0
+    @Volatile private var codecBuiltNanos = 0L
+    @Volatile private var codecShown = 0L
+
+    /**
      * Sequence number ↔ presentation timestamp. The host's sequence number
      * rides in the PTS so the render callback can identify the frame, but a
      * PTS that advances by one microsecond per frame is not a timestamp any
@@ -188,6 +233,12 @@ class VideoReceiver {
     private var presentSumUs = 0L
     private var splitCount = 0
     private var lastSplitLogNanos = 0L
+    /** This 5 s window's decode times (µs), for p95 and max in the decoder log. */
+    private val decodeWindow = IntArray(1024)
+    private var decodeWindowCount = 0
+    /** Running decode total for the one-minute summary. */
+    @Volatile private var minuteDecodeSumUs = 0L
+    @Volatile private var minuteDecodeCount = 0
 
     /** Records when the decoder released frame [seq], searching the ring from the newest entry. */
     private fun noteReleased(seq: Int) {
@@ -226,7 +277,13 @@ class VideoReceiver {
                 // present = released → actually on screen (composition+vsync).
                 val rel = releaseNanos[i]
                 if (rel > arrivalNanos[i]) {
-                    decodeSumUs += (rel - arrivalNanos[i]) / 1000L
+                    val decodeUs = (rel - arrivalNanos[i]) / 1000L
+                    decodeSumUs += decodeUs
+                    minuteDecodeSumUs += decodeUs
+                    minuteDecodeCount++
+                    if (decodeWindowCount < decodeWindow.size) {
+                        decodeWindow[decodeWindowCount++] = decodeUs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    }
                     presentSumUs += (now - rel) / 1000L
                     splitCount++
                     if (now - lastSplitLogNanos > 5_000_000_000L && splitCount > 0) {
@@ -236,6 +293,16 @@ class VideoReceiver {
                                 "present ${presentSumUs / splitCount / 1000.0}ms " +
                                 "($splitCount frames)"
                         )
+                        val sorted = decodeWindow.copyOf(decodeWindowCount).also { it.sort() }
+                        if (sorted.isNotEmpty()) {
+                            DecoderLog.stats(
+                                "tier $decoderTier decode avg ${decodeSumUs / splitCount / 1000.0} " +
+                                    "p95 ${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)] / 1000.0} " +
+                                    "max ${sorted.last() / 1000.0} present ${presentSumUs / splitCount / 1000.0} ms, " +
+                                    "$splitCount frames"
+                            )
+                        }
+                        decodeWindowCount = 0
                         lastSplitLogNanos = now
                         decodeSumUs = 0; presentSumUs = 0; splitCount = 0
                     }
@@ -302,15 +369,17 @@ class VideoReceiver {
     fun onSurfaceDestroyed() {
         surfaceReady.set(false)
         pendingSurface.set(null)
-        releaseCodec()
+        releaseCodec("surface gone")
     }
 
     // PLATFORM(android): MediaCodec; KEY_LOW_LATENCY needs Android 11 (API 30), and vendor-specific keys cover some Samsung decoders
     /**
      * Creates and starts the decoder for the current codec and size on [surface], returning false if that failed; the decoder tier chooses between hardware low-latency, hardware and software.
      */
-    private fun setupCodec(surface: Surface): Boolean {
+    private fun setupCodec(surface: Surface, reason: String = "surface ready"): Boolean {
         var created: MediaCodec? = null
+        fakeHw = readFakeHw()
+        decoderHasConfig = false
         try {
             val format = MediaFormat.createVideoFormat(mimeType, formatWidth, formatHeight)
             // Follow the stream's real frame rate rather than a hardcoded
@@ -390,6 +459,16 @@ class VideoReceiver {
             }
             created = codec
             Log.i(TAG, "Decoder ${codec.name} for $mimeType, tier $decoderTier")
+            builtThisRun++
+            DecoderLog.event(
+                "create",
+                "${codec.name} $mimeType ${formatWidth}x$formatHeight@$streamFps tier $decoderTier " +
+                    "($reason), #$builtThisRun this run, #${DecoderLog.countCreated()} since boot" +
+                    (if (fakeHw.isNotEmpty()) ", test switch fake_hw=$fakeHw" else "")
+            )
+            if (fakeHw == "refuse" && decoderTier < 2) {
+                throw IllegalStateException("test switch debug.uscreen.fake_hw=refuse")
+            }
             codec.configure(format, surface, null, 0)
             codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
 
@@ -420,6 +499,8 @@ class VideoReceiver {
             }
             mediaCodec = codec
             codecAlive = true
+            codecBuiltNanos = System.nanoTime()
+            codecShown = 0L
             startOutputThread(codec)
             Log.i(TAG, "Codec configured and started with surface")
             return true
@@ -435,6 +516,7 @@ class VideoReceiver {
             // holds one of the chip's few hardware instances. Retrying every
             // half second without releasing it used the rest up, so a single
             // refusal became permanent.
+            DecoderLog.event("configure_failed", "${created?.name ?: "no decoder"} tier $decoderTier: ${describe(e)}")
             try { created?.release() } catch (_: Exception) {}
             frameCallbackThread?.quitSafely()
             frameCallbackThread = null
@@ -444,10 +526,8 @@ class VideoReceiver {
             // the app on "Waiting for the host" with nothing in the host log
             // (#10: a Tab S10 FE+ at 2880x1800, 90 fps, where the low-latency
             // hints ask for an operating rate of 180).
-            if (decoderTier < 2) {
-                decoderTier++
-                Log.w(TAG, "Decoder refused its configuration — retrying at tier $decoderTier")
-            }
+            stepDown("decoder refused its configuration")
+            Log.w(TAG, "Decoder refused its configuration — retrying at tier $decoderTier")
             return false
         }
     }
@@ -465,14 +545,28 @@ class VideoReceiver {
                 try {
                     val index = codec.dequeueOutputBuffer(info, 10_000) // 10ms
                     if (index >= 0) {
+                        if (fakeHw == "stall" && decoderTier < 2) {
+                            // Test switch: the frame is decoded but never shown, so the real
+                            // output-stall path sees exactly what it saw on 18 Dec.
+                            codec.releaseOutputBuffer(index, false)
+                            continue
+                        }
                         val seq = seqFromPts(info.presentationTimeUs)
                         codec.releaseOutputBuffer(index, true)
+                        codecShown++
+                        decoderHasConfig = true
                         lastOutputNanos = System.nanoTime()
                         queuedSinceOutput.set(0)
                         // One frame out is not recovery: a decoder that only
                         // ever produces keyframes shows exactly one frame per
                         // restart. Thirty in a row is.
                         if (++outputsSinceStall >= 30) outputStalls = 0
+                        if (hwRetryInFlight && ++outputsSinceRetry >= 30) {
+                            hwRetryInFlight = false
+                            hwRetryDelayMs = HW_RETRY_FIRST_MS
+                            DecoderLog.event("hw_back", "${codec.name} showed 30 frames, back on hardware")
+                            onSoftwareDecoding?.invoke(false)
+                        }
                         noteReleased(seq)
                         frameCounter.incrementAndGet()
                         rendered++
@@ -502,6 +596,8 @@ class VideoReceiver {
             // decoder or close its new connection.
             if (!codecAlive || mediaCodec !== codec) return
             Log.w(TAG, "Decoder failed; reconnecting at the next fallback tier", error)
+            failedReason = describe(error)
+            DecoderLog.event("codec_error", "${codec.name} tier $decoderTier: $failedReason")
             failedCodec.set(codec)
             try { socket?.close() } catch (_: Exception) {}
         }
@@ -525,10 +621,12 @@ class VideoReceiver {
             }
 
             newScope.launch {
+                var seconds = 0
                 while (isRunning) {
                     delay(1000)
                     currentFps = frameCounter.getAndSet(0).toFloat()
                     currentMbps = byteCounter.getAndSet(0) * 8f / 1_000_000f
+                    if (++seconds % 60 == 0) logSummary()
                 }
             }
         }
@@ -558,15 +656,15 @@ class VideoReceiver {
                     val failed = failedCodec.getAndSet(null)
                     if (failed != null && mediaCodec === failed) {
                         // Step down a decoder tier (hardware low-latency -> hardware -> software).
-                        if (decoderTier < 2) decoderTier++
+                        stepDown("decoder failed: $failedReason")
                         outputStalls = 0
                         outputsSinceStall = 0
-                        releaseCodec()
+                        releaseCodec("decoder failed")
                     }
                     if (mediaCodec == null) {
                         val surface = pendingSurface.get()
                         if (surface != null && surface.isValid) {
-                            setupCodec(surface)
+                            setupCodec(surface, "connect")
                         } else {
                             false
                         }
@@ -606,6 +704,7 @@ class VideoReceiver {
                 var firstFrame = true
 
                 receiveLoop@ while (isRunning) {
+                    if (maybeRetryHardware()) break@receiveLoop
                     val codec = mediaCodec ?: break
 
                     readExact(inputStream!!, sizeHeader, 4)
@@ -617,6 +716,7 @@ class VideoReceiver {
 
                     if (frameSize <= 1 || frameSize > MAX_FRAME_SIZE + 1) {
                         Log.w(TAG, "Invalid packet size: $frameSize, reconnecting")
+                        DecoderLog.event("reconnect", "invalid packet size $frameSize")
                         break // Reconnect
                     }
 
@@ -636,6 +736,7 @@ class VideoReceiver {
                         PACKET_TYPE_FRAME -> {
                             if (frameSize <= FRAME_HEADER_SIZE) {
                                 Log.w(TAG, "Truncated frame packet: $frameSize, reconnecting")
+                                DecoderLog.event("reconnect", "truncated frame packet $frameSize")
                                 break@receiveLoop
                             }
                             // 4-byte big-endian sequence number after the type
@@ -647,6 +748,9 @@ class VideoReceiver {
                                     (packetBuf[4].toInt() and 0xFF)
                             if (firstFrame) {
                                 firstFrame = false
+                                if (attemptsSinceLive > 0) {
+                                    DecoderLog.event("live", "picture back after $attemptsSinceLive failed tries, tier $decoderTier")
+                                }
                                 attemptsSinceLive = 0
                                 onConnected?.invoke()
                             }
@@ -661,6 +765,7 @@ class VideoReceiver {
                             // Not an instant "Host Offline": the host may be restarting. The link
                             // watchdog in the activity decides after two minutes of failures.
                             Log.i(TAG, "Host announced shutdown — retrying every ${ReconnectPolicy.RETRY_INTERVAL_MS} ms")
+                            DecoderLog.event("reconnect", "host announced shutdown")
                             onDisconnected?.invoke()
                             onDiagnosticUpdate?.invoke("The host is shutting down. Reconnecting…")
                             delay(ReconnectPolicy.RETRY_INTERVAL_MS)
@@ -668,6 +773,7 @@ class VideoReceiver {
                         }
                         else -> {
                             Log.w(TAG, "Unknown packet type: $packetType, reconnecting")
+                            DecoderLog.event("reconnect", "unknown packet type $packetType")
                             break@receiveLoop
                         }
                     }
@@ -675,6 +781,7 @@ class VideoReceiver {
             } catch (e: java.io.EOFException) {
                 if (isRunning) {
                     Log.i(TAG, "Stream ended (server closed)")
+                    noteDisconnect("stream ended (laptop closed it)")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke("Stream closed by host daemon.")
                     delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
@@ -682,6 +789,7 @@ class VideoReceiver {
             } catch (e: java.net.SocketTimeoutException) {
                 if (isRunning) {
                     Log.w(TAG, "Stream read timeout, reconnecting")
+                    noteDisconnect("no data for 10 s")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke("USB connected, but no data received. Is the cable loose? Try a different port.")
                     delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
@@ -689,6 +797,7 @@ class VideoReceiver {
             } catch (e: java.net.ConnectException) {
                 if (isRunning) {
                     Log.w(TAG, "Connection refused: ${e.message}")
+                    noteDisconnect("connection refused")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke("Connection refused: no link to your PC yet. Retrying…")
                     delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
@@ -696,6 +805,7 @@ class VideoReceiver {
             } catch (e: Exception) {
                 if (isRunning) {
                     Log.e(TAG, "Stream error: ${e.message}")
+                    noteDisconnect("stream error: ${e.message}")
                     onDisconnected?.invoke()
                     onDiagnosticUpdate?.invoke(e.message ?: "Connection error")
                     delay(ReconnectPolicy.retryDelayMs(attemptsSinceLive++))
@@ -723,7 +833,12 @@ class VideoReceiver {
         try {
             var attempts = 0
             while (true) {
-                val inputIndex = codec.dequeueInputBuffer(20_000) // 20ms
+                val inputIndex = if (fakeHw == "stuck" && decoderTier < 2 && !isConfig) {
+                    Thread.sleep(20) // test switch: as if no input buffer came free
+                    -1
+                } else {
+                    codec.dequeueInputBuffer(20_000) // 20ms
+                }
                 if (inputIndex >= 0) {
                     val inputBuffer = codec.getInputBuffer(inputIndex) ?: return
                     inputBuffer.clear()
@@ -739,6 +854,12 @@ class VideoReceiver {
                         presentationTimeUs,
                         flags
                     )
+                    if (isConfig) {
+                        decoderHasConfig = true
+                    } else if (!decoderHasConfig && hasParameterSets(data, offset, size, mimeType == MIME_TYPE_HEVC)) {
+                        decoderHasConfig = true
+                        queuedSinceOutput.set(0)
+                    }
                     if (!isConfig) {
                         val queued = queuedSinceOutput.incrementAndGet()
                         if (queued == 1) firstQueuedNanos = System.nanoTime()
@@ -753,13 +874,15 @@ class VideoReceiver {
                         // socket closed, the host waited for the next keyframe
                         // again, and the picture flashed forever (#26).
                         val silentNs = System.nanoTime() - firstQueuedNanos
-                        if (queued >= 4 && silentNs > 1_500_000_000L) {
-                            outputStalls++
-                            outputsSinceStall = 0
-                            if (outputStalls >= 2 && decoderTier < 2) {
-                                decoderTier++
-                                outputStalls = 0
-                            }
+                        if (!decoderHasConfig && queued >= 30 && silentNs > 3_000_000_000L) {
+                            // Fix 1 (record 114): frames with no setup info can't be shown by
+                            // any decoder, so this is not a stall. Reconnect, and the laptop
+                            // sends the setup info and a keyframe.
+                            DecoderLog.event("no_setup_info", "$queued frames in ${silentNs / 1_000_000} ms without setup info, reconnecting")
+                            resetCodec("no setup info")
+                            try { socket?.close() } catch (_: Exception) {}
+                        } else if (decoderHasConfig && queued >= 4 && silentNs > 1_500_000_000L) {
+                            noteStall("took $queued frames and showed none in ${silentNs / 1_000_000} ms")
                             Log.w(
                                 TAG,
                                 "Decoder took $queued frames and showed none in " +
@@ -774,7 +897,7 @@ class VideoReceiver {
                             // keyframe again, and the host sends both to a
                             // client that (re)connects — so drop the socket
                             // too, and let the read loop come back.
-                            resetCodec()
+                            resetCodec("output stall")
                             try { socket?.close() } catch (_: Exception) {}
                         }
                     }
@@ -782,8 +905,23 @@ class VideoReceiver {
                 }
                 attempts++
                 if (attempts >= 10) {
-                    Log.w(TAG, "Decoder stuck for 200ms — resetting codec")
-                    resetCodec()
+                    // Fix 1 (record 114): this used to rebuild the decoder and carry on with the
+                    // same connection, so the new decoder only ever got follow-on frames it could
+                    // not decode, sat silent, and that silence was taken for the chip failing.
+                    // Reconnecting makes the laptop send the setup info and a keyframe first.
+                    Log.w(TAG, "Decoder stuck for 200ms — resetting codec and reconnecting")
+                    val now = System.nanoTime()
+                    stuckTimes.addLast(now)
+                    while (stuckTimes.isNotEmpty() && now - stuckTimes.first() > STUCK_WINDOW_NS) stuckTimes.removeFirst()
+                    stucksThisRun++
+                    DecoderLog.event("stuck", "${codec.name} gave no input buffer for 200 ms, ${stuckTimes.size} in 20 s, tier $decoderTier")
+                    if (stuckTimes.size >= STUCKS_PER_STALL || hwRetryInFlight) {
+                        // A chip that keeps refusing input is failing, reset or not.
+                        stuckTimes.clear()
+                        noteStall("no input buffer $STUCKS_PER_STALL times in 20 s")
+                    }
+                    resetCodec("stuck")
+                    try { socket?.close() } catch (_: Exception) {}
                     return
                 }
             }
@@ -797,12 +935,19 @@ class VideoReceiver {
     }
 
     /** Tear the decoder down without touching the surface or the socket. */
-    private fun releaseCodec() {
+    private fun releaseCodec(reason: String = "released") {
         synchronized(this) {
             codecAlive = false
             outputThread?.join(500)
             outputThread = null
             mediaCodec?.let {
+                releasedThisRun++
+                val name = try { it.name } catch (_: Exception) { "decoder" }
+                DecoderLog.event(
+                    "release",
+                    "$name ($reason) after ${(System.nanoTime() - codecBuiltNanos) / 1_000_000_000L} s, " +
+                        "$codecShown frames shown"
+                )
                 try { it.stop() } catch (_: Exception) {}
                 try { it.release() } catch (_: Exception) {}
             }
@@ -813,14 +958,117 @@ class VideoReceiver {
     }
 
     /** Rebuilds the decoder on the current surface, if there is a valid one. */
-    private fun resetCodec() {
+    private fun resetCodec(reason: String) {
         synchronized(this) {
-            releaseCodec()
+            resetsThisRun++
+            releaseCodec(reason)
             val surface = pendingSurface.get()
             if (surface != null && surface.isValid) {
-                setupCodec(surface)
+                setupCodec(surface, reason)
             }
         }
+    }
+
+    /**
+     * One output stall (or a run of stuck resets) at the current tier. Two at a tier move down the
+     * ladder; during a try of the hardware decoder, one is enough.
+     */
+    private fun noteStall(reason: String) {
+        outputStalls++
+        outputsSinceStall = 0
+        stallsThisRun++
+        DecoderLog.event("stall", "$reason, stall $outputStalls at tier $decoderTier")
+        if (hwRetryInFlight || outputStalls >= 2) {
+            stepDown(reason)
+            outputStalls = 0
+        }
+    }
+
+    /**
+     * Move down the decoder ladder, or straight back to software when a try of the hardware
+     * decoder failed, and say so. Reaching software starts the clock for the next try (fix 2).
+     */
+    private fun stepDown(reason: String) {
+        val from = decoderTier
+        if (hwRetryInFlight) {
+            hwRetryInFlight = false
+            decoderTier = 2
+            hwRetryDelayMs = (hwRetryDelayMs * 2).coerceAtMost(HW_RETRY_MAX_MS)
+            DecoderLog.event("hw_retry_failed", "$reason; next try in ${hwRetryDelayMs / 1000} s")
+        } else if (decoderTier < 2) {
+            decoderTier++
+        } else {
+            return
+        }
+        DecoderLog.event("tier", "$from->$decoderTier ($reason)")
+        if (decoderTier == 2) {
+            softwareSinceNanos = System.nanoTime()
+            onSoftwareDecoding?.invoke(true)
+        }
+    }
+
+    /**
+     * Fix 2 (record 114): on the software decoder for long enough, try the hardware one again
+     * instead of staying slow until the app restarts. Returns true when the stream must reconnect,
+     * so the new decoder starts from setup info and a keyframe.
+     */
+    private fun maybeRetryHardware(): Boolean {
+        if (decoderTier < 2 || softwareSinceNanos == 0L) return false
+        val onSoftwareMs = (System.nanoTime() - softwareSinceNanos) / 1_000_000
+        if (onSoftwareMs < hwRetryDelayMs) return false
+        synchronized(this) {
+            DecoderLog.event("hw_retry", "trying the hardware decoder after ${onSoftwareMs / 1000} s on software")
+            decoderTier = 0
+            hwRetryInFlight = true
+            outputsSinceRetry = 0
+            softwareSinceNanos = 0L
+            outputStalls = 0
+            outputsSinceStall = 0
+            stuckTimes.clear()
+            releaseCodec("hardware retry")
+        }
+        return true
+    }
+
+    /** Logs why the stream dropped, once per outage rather than once per retry. */
+    private fun noteDisconnect(cause: String) {
+        if (attemptsSinceLive == 0) DecoderLog.event("disconnect", "$cause, tier $decoderTier")
+    }
+
+    /** One line a minute: where the decoder stands and how the tablet is doing. */
+    private fun logSummary() {
+        val n = minuteDecodeCount
+        val avg = if (n > 0) "%.1f".format(minuteDecodeSumUs / n / 1000.0) else "-"
+        minuteDecodeSumUs = 0L
+        minuteDecodeCount = 0
+        DecoderLog.event(
+            "summary",
+            "tier $decoderTier, decode avg $avg ms over $n frames, built $builtThisRun released $releasedThisRun " +
+                "resets $resetsThisRun stalls $stallsThisRun stuck $stucksThisRun this run, " +
+                "${DecoderLog.createdSinceBoot} built since boot, " +
+                "device up ${android.os.SystemClock.elapsedRealtime() / 60_000} min, " +
+                "${DecoderLog.memAvailable()}, thermal ${DecoderLog.thermal()}" +
+                (if (decoderTier == 2) ", next hardware try in ${(hwRetryDelayMs - (System.nanoTime() - softwareSinceNanos) / 1_000_000).coerceAtLeast(0) / 1000} s" else "")
+        )
+    }
+
+    /** A codec error with the code and vendor text that say why (#10), or the exception's name and message. */
+    private fun describe(e: Exception): String =
+        if (e is MediaCodec.CodecException) {
+            "CodecException code ${e.errorCode} (0x${Integer.toHexString(e.errorCode)}) ${e.diagnosticInfo} " +
+                "transient=${e.isTransient} recoverable=${e.isRecoverable}"
+        } else {
+            "${e.javaClass.simpleName}: ${e.message}"
+        }
+
+    /** The test switch's value, or "" (see [fakeHw]). */
+    private fun readFakeHw(): String = try {
+        val proc = Runtime.getRuntime().exec(arrayOf("getprop", "debug.uscreen.fake_hw"))
+        val value = proc.inputStream.bufferedReader().readText().trim()
+        proc.waitFor()
+        value
+    } catch (_: Exception) {
+        ""
     }
 
     /** Reads exactly [length] bytes into [buffer], throwing `EOFException` if the stream ends first. */
@@ -861,7 +1109,7 @@ class VideoReceiver {
         job = null
         scope = null
 
-        releaseCodec()
+        releaseCodec("stopped")
 
         // The surface is deliberately left alone. It belongs to the
         // SurfaceView, which outlives any single streaming session — it stays
@@ -870,4 +1118,31 @@ class VideoReceiver {
         // left the next start() waiting on a surface that would never arrive,
         // showing the last decoded frame frozen on screen.
     }
+}
+
+/**
+ * True if the first 256 bytes of this access unit hold a sequence parameter set (H.264 NAL type 7,
+ * HEVC VPS/SPS/PPS 32–34), i.e. the setup info a fresh decoder needs. Annex-B start codes only,
+ * which is what the host sends.
+ */
+internal fun hasParameterSets(data: ByteArray, offset: Int, size: Int, hevc: Boolean? = null): Boolean {
+    val end = offset + minOf(size, 256)
+    var i = offset
+    while (i + 3 < end) {
+        val three = data[i].toInt() == 0 && data[i + 1].toInt() == 0 && data[i + 2].toInt() == 1
+        if (three) {
+            val b = data[i + 3].toInt() and 0xFF
+            val avc = b and 0x1F
+            val hevcType = (b shr 1) and 0x3F
+            when (hevc) {
+                true -> if (hevcType in 32..34) return true
+                false -> if (avc == 7) return true
+                null -> if (avc == 7 || (b and 0x81) == 0 && hevcType in 32..34) return true
+            }
+            i += 3
+        } else {
+            i++
+        }
+    }
+    return false
 }

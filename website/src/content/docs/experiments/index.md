@@ -130,6 +130,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [111](/UScreen-Pro/experiments/111-the-phone-or-tablet-decides-a-disconnect-button-and-safe-wi-fi-for-old/) | The phone or tablet decides, a Disconnect button, and safe Wi-Fi for old devices | not recorded |
 | [112](/UScreen-Pro/experiments/112-the-cursor-leaves-a-copy-of-itself-on-the-tablet-again-and-a-slow-mode/) | The cursor leaves a copy of itself on the tablet again, and a slow mode switch | not recorded |
 | [113](/UScreen-Pro/experiments/113-a-faster-usb-wi-fi-handover-with-a-choice-of-what-the-tablet-shows/) | A faster USB/Wi-Fi handover, with a choice of what the tablet shows | not recorded |
+| [114](/UScreen-Pro/experiments/114-the-tablet-s-picture-fell-back-to-the-cpu-decoder-and-stayed-there/) | The tablet's picture fell back to the CPU decoder and stayed there | not recorded |
 
 ## Sources
 
