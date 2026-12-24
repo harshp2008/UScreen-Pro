@@ -6,6 +6,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 label=$1
 unit=${2:-uscreen}
+bin=${BIN:-$HOME/.local/bin/uscreen} # the doctor to run: match it to the running daemon
 serial=${TABLET:-$(adb devices | awk '$2=="device" && $1 !~ /:/ {print $1; exit}')}
 [ -n "$serial" ] || { echo "no tablet on USB" >&2; exit 1; }
 results=${RESULTS:-$here/results}
@@ -45,7 +46,7 @@ clean() { sed -e 's/\x1b\[[0-9;]*m//g' -e "s/$serial/<tablet>/g" | tr '\r' '\n';
     echo "load: $(uptime | sed 's/.*load average: //'); claude processes: $(pgrep -c claude)"
     echo "power profile: $(powerprofilesctl get); quiet flag already held until: $(date -d "@$before" "+%T")"
     echo "busiest: $(ps -eo pcpu,comm --sort=-pcpu | sed -n 2,6p | tr -s "\n " " ")"
-    echo "daemon: $("$HOME/.local/bin/uscreen" --version)"
+    echo "daemon: $("$bin" --version)"
     for p in com.uscreen com.harshp2008.uscreenpro; do
         echo "tablet $p: $(adb -s "$serial" shell dumpsys package "$p" | grep -m1 -o 'versionName=.*')"
     done
@@ -55,11 +56,11 @@ clean() { sed -e 's/\x1b\[[0-9;]*m//g' -e "s/$serial/<tablet>/g" | tr '\r' '\n';
     tablet_start=$(adb -s "$serial" shell date "'+%m-%d %H:%M:%S.000'" | tr -d '\r')
     for run in 1 2 3; do
         echo "-- doctor --latency --secs 10, run $run"
-        "$HOME/.local/bin/uscreen" doctor --latency --secs 10 2>&1
+        "$bin" doctor --latency --secs 10 2>&1
         sleep 6
     done
     echo "-- doctor --latency --sparse --secs 10"
-    "$HOME/.local/bin/uscreen" doctor --latency --sparse --secs 10 2>&1
+    "$bin" doctor --latency --sparse --secs 10 2>&1
     sleep 6
     echo "-- sweep2.py 16 4 (cursor on the tablet)"
     python3 -I "$here/sweep2.py" 16 4
