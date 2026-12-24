@@ -1,0 +1,6 @@
+== side by side, 2026-12-25 02:32:45, original 1.2.22, Pro c615540
+Linux 7.0.0-56-generic x86_64; load 3.51 2.40 2.18; claude processes 19; power profile performance
+-- original, run 1: mode=1472x920@89.999, load 3.08 2.48 2.22
+fps_still=4.8  fps_drag=66.2  host_cpu=71.3  host_gpu=19.0  app_cpu=73.1  cursor_fps=63.4  lat_p50=15.2  lat_p95=23.7  reconnect_still_s=16.0  reconnect_moving_s=4.5  
+-- pro, run 1: , load 16.98 9.12 4.77
+STOP: the test card is not up
