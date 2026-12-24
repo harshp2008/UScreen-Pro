@@ -5,10 +5,10 @@
 //! monitor, the tray icon and the Unix control socket the GUI talks to.
 
 pub mod guard;
+pub mod pressure;
 pub mod runtime;
 pub mod session;
 pub mod tray;
-pub mod pressure;
 pub mod update;
 
 use anyhow::Result;

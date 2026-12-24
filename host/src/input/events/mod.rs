@@ -114,5 +114,9 @@ fn log_decoder_event(event: &str, detail: &str) {
     let clean = |s: &str, max: usize| -> String {
         s.chars().filter(|c| !c.is_control()).take(max).collect()
     };
-    tracing::info!("tablet decoder: {} {}", clean(event, 40), clean(detail, 400));
+    tracing::info!(
+        "tablet decoder: {} {}",
+        clean(event, 40),
+        clean(detail, 400)
+    );
 }

@@ -372,8 +372,8 @@ impl CaptureManager {
             // Record 114: when the helper encodes, nothing else reads `idr_wanted`, so a tablet
             // that reconnected or rebuilt its decoder waited for the next scheduled keyframe.
             // Polled rather than notified because the stream server only holds the flag.
-            let helper_takes_idr_requests = super::helper::helper_encodes(&self.config)
-                && !cfg!(feature = "inproc-encoder");
+            let helper_takes_idr_requests =
+                super::helper::helper_encodes(&self.config) && !cfg!(feature = "inproc-encoder");
             let mut idr_poll = tokio::time::interval(tokio::time::Duration::from_millis(15));
             idr_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             // An interval, not a sleep made afresh each turn of the loop: with the 15 ms poll

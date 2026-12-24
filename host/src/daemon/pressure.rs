@@ -104,18 +104,28 @@ pub struct Watch {
 
 impl Watch {
     pub fn new(limits: Limits) -> Self {
-        Self { limits, mem_since: None, mem_alerted: false, cpu_since: None, cpu_alerted: false, last_warn: None }
+        Self {
+            limits,
+            mem_since: None,
+            mem_alerted: false,
+            cpu_since: None,
+            cpu_alerted: false,
+            last_warn: None,
+        }
     }
 
     /// Feeds one sample taken at `now` and returns what to do, if anything.
     pub fn observe(&mut self, s: Sample, now: Instant) -> Vec<Alert> {
         let mut out = Vec::new();
-        let mem_tight = s.mem_some >= self.limits.mem_some || s.mem_avail_kb < self.limits.mem_avail_kb;
+        let mem_tight =
+            s.mem_some >= self.limits.mem_some || s.mem_avail_kb < self.limits.mem_avail_kb;
         if mem_tight {
             let since = *self.mem_since.get_or_insert(now);
             if !self.mem_alerted && now.duration_since(since) >= self.limits.sustain {
                 self.mem_alerted = true;
-                let cooled = self.last_warn.is_none_or(|t| now.duration_since(t) >= self.limits.cooldown);
+                let cooled = self
+                    .last_warn
+                    .is_none_or(|t| now.duration_since(t) >= self.limits.cooldown);
                 if cooled {
                     self.last_warn = Some(now);
                     out.push(Alert::MemoryTight);
@@ -185,11 +195,20 @@ pub fn read_sample() -> Option<Sample> {
 /// Only runs when a warning is shown, so reading every process is fine.
 pub fn top_memory_users(n: usize) -> Vec<(String, u64)> {
     let mut by_name: HashMap<String, u64> = HashMap::new();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+    let Ok(dir) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
     for e in dir.flatten() {
         let name = e.file_name();
-        let Some(pid) = name.to_str().filter(|s| s.bytes().all(|b| b.is_ascii_digit())) else { continue };
-        let Ok(status) = std::fs::read_to_string(format!("/proc/{pid}/status")) else { continue };
+        let Some(pid) = name
+            .to_str()
+            .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let Ok(status) = std::fs::read_to_string(format!("/proc/{pid}/status")) else {
+            continue;
+        };
         if let Some((comm, rss)) = parse_status(&status) {
             let pss = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))
                 .ok()
@@ -206,7 +225,11 @@ pub fn top_memory_users(n: usize) -> Vec<(String, u64)> {
 
 /// `Name` and `VmRSS` (kB) from the text of /proc/<pid>/status. Kernel threads have no VmRSS.
 pub fn parse_status(text: &str) -> Option<(String, u64)> {
-    let name = text.lines().find_map(|l| l.strip_prefix("Name:"))?.trim().to_string();
+    let name = text
+        .lines()
+        .find_map(|l| l.strip_prefix("Name:"))?
+        .trim()
+        .to_string();
     let rss = text
         .lines()
         .find_map(|l| l.strip_prefix("VmRSS:"))?
@@ -219,7 +242,12 @@ pub fn parse_status(text: &str) -> Option<(String, u64)> {
 
 /// `Pss` (kB) from the text of /proc/<pid>/smaps_rollup.
 pub fn parse_pss(text: &str) -> Option<u64> {
-    text.lines().find_map(|l| l.strip_prefix("Pss:"))?.split_whitespace().next()?.parse().ok()
+    text.lines()
+        .find_map(|l| l.strip_prefix("Pss:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// "chrome 6.1 GB, java 2.7 GB, gortex 1.6 GB"
@@ -277,8 +305,14 @@ pub async fn run() {
                         ),
                     );
                 }
-                Alert::MemoryCalm => info!("Memory pressure back to normal ({} MB available)", s.mem_avail_kb / 1024),
-                Alert::CpuStarved => warn!("CPU is overloaded: tasks waited {:.1}% of the last 10 s", s.cpu_some),
+                Alert::MemoryCalm => info!(
+                    "Memory pressure back to normal ({} MB available)",
+                    s.mem_avail_kb / 1024
+                ),
+                Alert::CpuStarved => warn!(
+                    "CPU is overloaded: tasks waited {:.1}% of the last 10 s",
+                    s.cpu_some
+                ),
                 Alert::CpuCalm => info!("CPU pressure back to normal"),
             }
         }
@@ -292,7 +326,12 @@ mod tests {
     const MEM: &str = "some avg10=12.50 avg60=3.00 avg300=1.00 total=123\nfull avg10=4.00 avg60=1.00 avg300=0.10 total=45\n";
 
     fn calm() -> Sample {
-        Sample { mem_some: 0.0, mem_full: 0.0, cpu_some: 0.0, mem_avail_kb: 8 * 1024 * 1024 }
+        Sample {
+            mem_some: 0.0,
+            mem_full: 0.0,
+            cpu_some: 0.0,
+            mem_avail_kb: 8 * 1024 * 1024,
+        }
     }
 
     #[test]
@@ -300,29 +339,50 @@ mod tests {
         assert_eq!(parse_avg10(MEM, "some"), Some(12.5));
         assert_eq!(parse_avg10(MEM, "full"), Some(4.0));
         assert_eq!(parse_avg10("", "some"), None);
-        assert_eq!(parse_mem_available("MemTotal: 100 kB\nMemAvailable:    4718592 kB\n"), Some(4718592));
-        assert_eq!(parse_status("Name:\tchrome\nVmRSS:\t  2048 kB\n"), Some(("chrome".into(), 2048)));
+        assert_eq!(
+            parse_mem_available("MemTotal: 100 kB\nMemAvailable:    4718592 kB\n"),
+            Some(4718592)
+        );
+        assert_eq!(
+            parse_status("Name:\tchrome\nVmRSS:\t  2048 kB\n"),
+            Some(("chrome".into(), 2048))
+        );
         assert_eq!(parse_status("Name:\tkworker/0:1\n"), None);
-        assert_eq!(parse_pss("Rss:  900 kB\nPss:  400 kB\nPss_Anon:  300 kB\n"), Some(400));
+        assert_eq!(
+            parse_pss("Rss:  900 kB\nPss:  400 kB\nPss_Anon:  300 kB\n"),
+            Some(400)
+        );
     }
 
     #[test]
     fn warns_once_after_sustain_and_reports_calm() {
         let t0 = Instant::now();
         let mut w = Watch::new(Limits::default());
-        let tight = Sample { mem_avail_kb: 512 * 1024, ..calm() };
+        let tight = Sample {
+            mem_avail_kb: 512 * 1024,
+            ..calm()
+        };
         assert!(w.observe(tight, t0).is_empty());
         assert!(w.observe(tight, t0 + Duration::from_secs(8)).is_empty());
-        assert_eq!(w.observe(tight, t0 + Duration::from_secs(10)), vec![Alert::MemoryTight]);
+        assert_eq!(
+            w.observe(tight, t0 + Duration::from_secs(10)),
+            vec![Alert::MemoryTight]
+        );
         assert!(w.observe(tight, t0 + Duration::from_secs(30)).is_empty());
-        assert_eq!(w.observe(calm(), t0 + Duration::from_secs(32)), vec![Alert::MemoryCalm]);
+        assert_eq!(
+            w.observe(calm(), t0 + Duration::from_secs(32)),
+            vec![Alert::MemoryCalm]
+        );
     }
 
     #[test]
     fn short_spike_says_nothing() {
         let t0 = Instant::now();
         let mut w = Watch::new(Limits::default());
-        let tight = Sample { mem_some: 50.0, ..calm() };
+        let tight = Sample {
+            mem_some: 50.0,
+            ..calm()
+        };
         assert!(w.observe(tight, t0).is_empty());
         assert!(w.observe(calm(), t0 + Duration::from_secs(4)).is_empty());
         assert!(w.observe(tight, t0 + Duration::from_secs(6)).is_empty());
@@ -333,9 +393,15 @@ mod tests {
     fn cooldown_holds_back_a_second_warning() {
         let t0 = Instant::now();
         let mut w = Watch::new(Limits::default());
-        let tight = Sample { mem_some: 20.0, ..calm() };
+        let tight = Sample {
+            mem_some: 20.0,
+            ..calm()
+        };
         w.observe(tight, t0);
-        assert_eq!(w.observe(tight, t0 + Duration::from_secs(10)), vec![Alert::MemoryTight]);
+        assert_eq!(
+            w.observe(tight, t0 + Duration::from_secs(10)),
+            vec![Alert::MemoryTight]
+        );
         w.observe(calm(), t0 + Duration::from_secs(12));
         w.observe(tight, t0 + Duration::from_secs(14));
         // Tight again for 10 s, but inside the 10-minute cooldown: nothing.
@@ -343,17 +409,29 @@ mod tests {
         // After the cooldown a new episode warns again.
         w.observe(calm(), t0 + Duration::from_secs(700));
         w.observe(tight, t0 + Duration::from_secs(702));
-        assert_eq!(w.observe(tight, t0 + Duration::from_secs(712)), vec![Alert::MemoryTight]);
+        assert_eq!(
+            w.observe(tight, t0 + Duration::from_secs(712)),
+            vec![Alert::MemoryTight]
+        );
     }
 
     #[test]
     fn cpu_is_tracked_separately() {
         let t0 = Instant::now();
         let mut w = Watch::new(Limits::default());
-        let busy = Sample { cpu_some: 60.0, ..calm() };
+        let busy = Sample {
+            cpu_some: 60.0,
+            ..calm()
+        };
         w.observe(busy, t0);
-        assert_eq!(w.observe(busy, t0 + Duration::from_secs(10)), vec![Alert::CpuStarved]);
-        assert_eq!(w.observe(calm(), t0 + Duration::from_secs(12)), vec![Alert::CpuCalm]);
+        assert_eq!(
+            w.observe(busy, t0 + Duration::from_secs(10)),
+            vec![Alert::CpuStarved]
+        );
+        assert_eq!(
+            w.observe(calm(), t0 + Duration::from_secs(12)),
+            vec![Alert::CpuCalm]
+        );
     }
 
     /// Live check on a real machine: `cargo test -p uscreen live_pressure -- --ignored --nocapture`.
@@ -366,12 +444,22 @@ mod tests {
         println!("sample {:?}", s);
         println!("top {}", describe(&top));
         assert_eq!(top.len(), 3);
-        notify("UScreen test: memory warning", &format!("{} MB left. Biggest: {}.", s.mem_avail_kb / 1024, describe(&top)));
+        notify(
+            "UScreen test: memory warning",
+            &format!(
+                "{} MB left. Biggest: {}.",
+                s.mem_avail_kb / 1024,
+                describe(&top)
+            ),
+        );
     }
 
     #[test]
     fn describe_formats_gigabytes() {
-        let v = vec![("chrome".to_string(), 3 * 1024 * 1024), ("java".to_string(), 1024 * 1024 / 2)];
+        let v = vec![
+            ("chrome".to_string(), 3 * 1024 * 1024),
+            ("java".to_string(), 1024 * 1024 / 2),
+        ];
         assert_eq!(describe(&v), "chrome 3.0 GB, java 0.5 GB");
     }
 }

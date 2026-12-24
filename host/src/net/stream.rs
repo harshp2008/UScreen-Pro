@@ -189,7 +189,10 @@ impl StreamServer {
         static ATTACHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let attach_no = ATTACHES.fetch_add(1, Ordering::Relaxed) + 1;
         let attached_at = std::time::Instant::now();
-        info!("Video client attached (#{} since the daemon started), keyframe requested", attach_no);
+        info!(
+            "Video client attached (#{} since the daemon started), keyframe requested",
+            attach_no
+        );
 
         // Cap the kernel send buffer. Linux auto-tunes this into the megabytes,
         // which on a link slower than the encoder means frames sit invisibly in
@@ -320,7 +323,10 @@ impl StreamServer {
                         first_keyframe = false;
                         dropped = 0;
                     } else if dropped > 0 {
-                        info!("Resumed at IDR after dropping {} frames ({} ms)", dropped, waited_ms);
+                        info!(
+                            "Resumed at IDR after dropping {} frames ({} ms)",
+                            dropped, waited_ms
+                        );
                         dropped = 0;
                     }
                     wait_for_idr = false;

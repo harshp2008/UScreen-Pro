@@ -45,7 +45,9 @@ fn a_tablet_decoder_report_parses_with_or_without_detail() {
         }
         other => panic!("parsed as {:?}", other),
     }
-    match serde_json::from_str::<InputEvent>(r#"{"type":"decoder_event","event":"summary"}"#).unwrap() {
+    match serde_json::from_str::<InputEvent>(r#"{"type":"decoder_event","event":"summary"}"#)
+        .unwrap()
+    {
         InputEvent::DecoderEvent { detail, .. } => assert!(detail.is_empty()),
         other => panic!("parsed as {:?}", other),
     }

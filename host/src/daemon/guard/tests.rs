@@ -24,11 +24,15 @@ fn replug_waits_the_gap_after_a_removal() {
     let t0 = Instant::now();
     l.record(t0);
     l.record_remove(t0);
-    assert_eq!(l.delay(t0 + Duration::from_secs(4)), REPLUG_MIN_GAP - Duration::from_secs(4));
+    assert_eq!(
+        l.delay(t0 + Duration::from_secs(4)),
+        REPLUG_MIN_GAP - Duration::from_secs(4)
+    );
     assert!(l.delay(t0 + REPLUG_MIN_GAP).is_zero());
     assert!(REPLUG_MIN_GAP > HOTPLUG_MIN_GAP);
     let old: GuardRecord =
-        serde_json::from_str(r#"{"boot_id":"b","state":"tripped","since_unix":1,"strikes":0}"#).unwrap();
+        serde_json::from_str(r#"{"boot_id":"b","state":"tripped","since_unix":1,"strikes":0}"#)
+            .unwrap();
     assert_eq!(old.down_unix, 0);
 }
 
