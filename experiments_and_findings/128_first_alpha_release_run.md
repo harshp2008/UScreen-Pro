@@ -123,8 +123,26 @@ Cursor during `sweep2.py 16 4` (the tablet's own 5 s statistics, windows with th
 | 45bf02d (new), hardware, 22:53 | 3.4 | 49.4 | 29.4 | 9% | 12% | 82%, 550 MHz |
 | 686a829 (18 Dec), hardware, 22:56 | 6.4 | 48.4 | 29.5 | 13% | 13% | 90%, 450 MHz |
 
-- **Why about 60 and not 90:** the stream has run at 60 Hz since 21 Dec 19:43. The daemon's log then says `Config written: fps = 60 (was 90)`, together with `wifi_address = ""` and `stylus_style = "auto"`; the log does not say who wrote it. 90 Hz runs are in the journal for 17 and 18 Dec (2560x1600 and 1472x920). The tablet's profile still allows 90. This is a saved setting, not a code change, and it was left as it is.
-- **With 60 asked, about 49 to 55 shown at idle** is the send-on-fresh design (a floor of 85% of the refresh while the picture does not change), the same in both builds.
+Taken again after the other runs eased off (25 Dec; the load fell to 1.98 at 00:09:44, then another run's build started, so it did not stay under 2):
+
+| Build, tablet decoder, fps setting | Load | Frames shown/s | New pictures/s | All cores busy | Helper CPU (nice 5) | Render GPU busy, clock |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
+| 45bf02d, hardware, 60, 00:10 | 2.7 | 50.6 | 19.2 | 10% | 12% | 94%, 450 MHz |
+| 686a829 (18 Dec), hardware, 60, 00:12 (`oldidle.sh`) | 3.1 | 51.4 | 38.8 | 8% | 13% | 99%, 400 MHz |
+| 45bf02d, hardware, **90**, 00:14 | 2.9 | 74.6 | 33.8 | 8% | 16% | 90%, 600 MHz |
+
+- **Why about 60 and not 90:** the stream had run at 60 Hz since 21 Dec 19:43. The daemon's log then says `Config written: fps = 60 (was 90)`, together with `wifi_address = ""` and `stylus_style = "auto"`; the log does not say who wrote it. 90 Hz runs are in the journal for 17 and 18 Dec (2560x1600 and 1472x920). A saved setting, not a code change.
+- **Set back to 90 at 00:12** (Harsh asked): service stopped, `fps = 90` in `~/.config/uscreen/config.toml`, service started. The tablet came back on 1472x920@90 with its hardware decoder (`c2.exynos`, tier 0, decode 13 to 15 ms, no stall since), layout unchanged (`eDP-1` primary). No other setting changed (the daemon rewrote the file in another key order). Capture to screen on the daemon's own line: 25.5 ms, p95 31.8 (28.5 and 43.1 at 60 before). Undo: set `fps = 60` with the service stopped; the old file is in `~/.local/share/uscreen-backups/before-fps90-20261225/`.
+- **Why the rate is below the setting with no input:** something on the tablet's screen was changing. A frame that follows a desktop change holds the next repeat frame back by 1.5 frame times (`host/evdi/helper_writer.h`, after the write), so a screen changing 15 to 50 times a second gets fewer frames than a still one. Median per 5 s window in the daemon's log:
+
+| Desktop changes | 60 setting (24 to 25 Dec, 912 windows) | 90 setting (18 Dec afternoon, 1190 windows) | 90 setting (25 Dec, 21 windows) |
+| :--- | :-: | :-: | :-: |
+| still (under 2/s) | 58.8 | 89.6 | no window |
+| 2 to 15/s | 55.6 | 84.8 | no window |
+| 15 to 50/s | 48.6 | 67.0 | 74.6 |
+| over 50/s | 56.2 (3 windows) | 86.8 | no window |
+
+  So "idles around 90" is what a still screen gives at the 90 setting, and both builds pace the same way: **no regression**, and nothing was changed in the code. An earlier draft of this record blamed an "85% floor"; that 85% is the shortest gap allowed between two new frames, not an idle rate.
 - **"Sometimes 30":** not reproduced. The software decoder is the likely way to get there.
 
 ### Super+P and the main screen, on the real desktop (`superp.sh`, `mon.py`)
@@ -155,7 +173,7 @@ Also not verified: the app-lock extension's change (GNOME loads extension code a
 
 ### State left
 
-New build 45bf02d installed on the laptop (`build-all.sh`) and as `com.harshp2008.uscreenpro` on the tablet, streaming over USB; `uscreen.service` active with the new unit file. The old `com.uscreen` app is still installed (stopped). Layout: `eDP-1` primary, the tablet to its right. Tablet adb back to USB only. `config.toml` unchanged by the window. To go back to the old build: the commands in "The live setup before this run".
+New build 45bf02d installed on the laptop (`build-all.sh`) and as `com.harshp2008.uscreenpro` on the tablet, streaming over USB; `uscreen.service` active with the new unit file. The old `com.uscreen` app is still installed (stopped). Layout: `eDP-1` primary, the tablet to its right. Tablet adb back to USB only. `config.toml` unchanged by the window; afterwards only `fps` was set to 90 (above). To go back to the old build: the commands in "The live setup before this run".
 
 ## Done, to do, bugs
 
