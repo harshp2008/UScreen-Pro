@@ -76,7 +76,7 @@ Undo: revert 329afd7 (and remove the `ExecStopPost` line from `~/.config/systemd
 - Host tests 279 passed, 0 failed, 4 ignored (11 of the passing ones are new, for the planner and tablet detection); desktop app 13 passed; Android build and unit tests pass; clippy has only the three older warnings.
 - `128_tools/headless.sh`: a private headless Mutter 46 with two virtual monitors accepted both planned layouts (tablet primary; "External only").
 - `uscreen display reset-primary` on the normal live layout: "Nothing to change."
-- The runs on the real tablet are below.
+- The runs on the real tablet are in "The second test window" below.
 
 ## The first test window, and the kill (22:06 to 22:12 IST)
 
@@ -92,10 +92,75 @@ Commits at that point: 9617c52 (test scripts), 96a045f and ea60003 (how `measure
 
 **Fix (ac61875):** `pkill -x` with the exact process name (15 characters, which fits the kernel's limit). `scripts/rca56_guarded_test.sh` had the same risk for the display helper and `ffmpeg`: now `-x`, and an `ffmpeg` pattern anchored on the program name. `128_tools/killcheck.sh`: the four patterns match stand-in processes and not a decoy whose command line only mentions the names (PASS). Undo: revert ac61875.
 
+## The second test window (22:45 to 23:18 IST)
+
+Harsh asked for it again (at 22:40, whether the test was done). Load while measuring was 3.3 to 9.1, with 20 `claude` processes and two other queue runs building and testing, so the numbers are taken under load; old and new builds were measured within a few minutes of each other. Raw output: `128_tools/results/`.
+
+### The tablet was on its software decoder
+
+At 21:46 IST the tablet's hardware H.264 decoder (`c2.exynos`) stopped taking input ("gave no input buffer for 200 ms" three times in 20 s, twice over), and the app moved to Android's software decoder. It was still there at 22:53, decoding in about 47 ms instead of 15 and showing "Slower picture: the video chip stopped, trying it again". **Both baselines of the old build above (22:06 and 22:47) were therefore taken on the software decoder** and do not describe the old build's normal speed. The old build was measured again from the backup copy (a transient unit, with the old app freshly started).
+
+### Latency and cursor (`measure.sh`, median of three 10 s runs)
+
+| Build, tablet decoder | Capture to screen p50 / p95 | Encode to screen p50 | Sparse motion p50 / p95 | Load |
+| :--- | :-: | :-: | :-: | :-: |
+| 686a829, software (22:06) | 72.8 / 94.5 ms | 52.7 ms | 61.7 / 86.1 ms | 3.9 |
+| 686a829, software (22:47) | 74.0 / 97.5 ms | 53.0 ms | 80.4 / 321.7 ms | 7.8 |
+| 45bf02d (new), hardware (22:54) | 29.4 / 43.2 ms | 22.3 ms | 32.3 / 51.1 ms | 3.3 to 6.9 |
+| 686a829, hardware (22:57) | 27.6 / 41.9 ms | 21.8 ms | 35.7 / 54.1 ms | 6.4 to 8.6 |
+
+Cursor during `sweep2.py 16 4` (the tablet's own 5 s statistics, windows with the pointer moving all the time): gap between moves on arrival, p50 15.8 to 16.5 ms new and 16.6 to 24.3 ms old; the new build moved the pointer on 441 and 442 of about 450 refreshes in its two clean windows, the old on 439 of 453 in its best. No worse. Moving across the screen edge was not timed on its own; the change does not touch the cursor path, and Harsh's eye is the check.
+
+**Verdict: the new build is as fast as the old one.** The differences between the last two rows are within the spread between runs.
+
+### Idle frame rate (asked by Harsh: "used to idle around 90, now 60, sometimes 30")
+
+`idlefps.sh`, 40 s, no input from the test. The tablet's screen was not a still picture (the desktop on it was changing), so "new pictures" differs between rows.
+
+| Build, tablet decoder | Load | Frames shown/s | New pictures/s | All cores busy | Helper CPU (nice 5) | Render GPU busy, clock |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
+| 686a829 (18 Dec), software, 22:50 | 9.1 | 55.4 | 10.8 | 34% | 20% of a core | 99%, 400 MHz |
+| 45bf02d (new), hardware, 22:53 | 3.4 | 49.4 | 29.4 | 9% | 12% | 82%, 550 MHz |
+| 686a829 (18 Dec), hardware, 22:56 | 6.4 | 48.4 | 29.5 | 13% | 13% | 90%, 450 MHz |
+
+- **Why about 60 and not 90:** the stream has run at 60 Hz since 21 Dec 19:43. The daemon's log then says `Config written: fps = 60 (was 90)`, together with `wifi_address = ""` and `stylus_style = "auto"`; the log does not say who wrote it. 90 Hz runs are in the journal for 17 and 18 Dec (2560x1600 and 1472x920). The tablet's profile still allows 90. This is a saved setting, not a code change, and it was left as it is.
+- **With 60 asked, about 49 to 55 shown at idle** is the send-on-fresh design (a floor of 85% of the refresh while the picture does not change), the same in both builds.
+- **"Sometimes 30":** not reproduced. The software decoder is the likely way to get there.
+
+### Super+P and the main screen, on the real desktop (`superp.sh`, `mon.py`)
+
+| Path | Result | What acted |
+| :--- | :--- | :--- |
+| Super+P, then `systemctl --user stop uscreen` | PASS, 4.3 s after Super+P | the shutdown handler, 74 ms after "Shutting down" |
+| Super+P, then `SIGKILL` of the daemon | PASS, 0.8 s | `ExecStopPost`; systemd restarted the daemon 3 s later |
+| Super+P, then USB unplug (Wi-Fi address blocked, 35 s) | PASS, 3.0 s after the disconnect | the display-gate watcher; the virtual display was kept (`keep_alive`), so nothing else would have |
+| Unplug with the tablet not the main screen | PASS: layout unchanged, nothing moved | |
+| Tablet made main screen, then the tray's "Make laptop the main screen" (clicked over D-Bus, `trayclick.py`) | PASS | |
+| Tablet made main screen, then `uscreen display reset-primary`, twice | PASS; the second time "Nothing to change." | |
+| Super+P, then a Wi-Fi drop | **NOT RUN** | the laptop and the tablet could not reach each other over Wi-Fi (no TCP to either adb port, ping lost both ways, same subnet). This path goes through the same display gate as the unplug |
+| The settings window's button | **NOT RUN** | same command; its pop-up showed the command's log line (fixed in f7e59d5, with a unit test; the installed desktop app is from before that fix) |
+
+Also not verified: the app-lock extension's change (GNOME loads extension code at the next login; this laptop was not logged out).
+
+### Other things seen in the window
+
+- **First-run note on the tablet:** "Open GitHub" opened `github.com/harshp2008/UScreen-Pro` in the tablet's browser. (Checked after resetting the new app's data, since the note shows once. My first tap came after the note had already gone, and reached the laptop as a touch near the bottom left of the tablet's screen.)
+- **`build-all.sh` left the shared build lock held** (fixed in 9212c89): it was run under `flock`, and the desktop app it reopened inherited the lock, so other runs' builds waited on it from 22:50 to 23:16. The script now closes other file handles before starting the app; `128_tools/lockcheck.sh` shows the old way holding the lock and the new way freeing it.
+
+### Found, not changed
+
+- **The app's return from the software decoder never worked that evening:** 9 retries (after 30 s, then longer, up to every 600 s), 9 failures, each within a second of creating the hardware decoder; restarting the app got the hardware decoder back at once. A retry gives up after one 200 ms wait (a normal start allows three in 20 s), but the freshly started app did not wait even once, so something left over in the running process is suspected and not shown. Not changed without a way to reproduce it. Workaround: close and reopen the tablet app. Events: `128_tools/results/tablet-decoder-fallback.txt`.
+- **After the upgrade the new tablet app was not opened:** the daemon tried to launch it while its install was still queued ("Could not launch the app"), and the old app stayed in front. For step 4.
+- **The daemon starts `adb connect` to an unreachable saved Wi-Fi address again and again**, each hanging about two minutes (up to 6 at once that evening).
+
+### State left
+
+New build 45bf02d installed on the laptop (`build-all.sh`) and as `com.harshp2008.uscreenpro` on the tablet, streaming over USB; `uscreen.service` active with the new unit file. The old `com.uscreen` app is still installed (stopped). Layout: `eDP-1` primary, the tablet to its right. Tablet adb back to USB only. `config.toml` unchanged by the window. To go back to the old build: the commands in "The live setup before this run".
+
 ## Done, to do, bugs
 
-**Done**: step 1.
+**Done**: step 1. Step 2 (Super+P), except the Wi-Fi-drop path on hardware.
 
-**To do**: steps 2 (Super+P), 3 (version and package names), 4 (new app on the tablet), 5 (side by side), 6 (release).
+**To do**: steps 3 (version and package names), 4 (first-run path on the tablet: pen, touch, Wi-Fi, handover; rebuild the desktop app with f7e59d5), 5 (side by side), 6 (release).
 
-**Bugs found**: record 111's consent question went to the old app ID after batch 1's rename (fixed in step 1).
+**Bugs found**: record 111's consent question went to the old app ID after batch 1's rename (fixed in step 1). Super+P (fixed, step 2). `build-all.sh`: kill by pattern (ac61875) and the held lock (9212c89), both fixed. Open: the tablet app's return to the hardware decoder; the new app not opened after the upgrade; hanging `adb connect` calls.
