@@ -24,8 +24,16 @@ set_quiet() {
     cp -f -- "$tmp" "$quiet"
     rm -f -- "$tmp"
 }
-trap 'set_quiet 0' EXIT
-set_quiet $(($(date +%s) + 10800))
+# Another run may hold the flag already: at the end put its value back (if still in the future), and leave the flag
+# alone if someone else changed it while this measurement ran.
+before=$(cat "$quiet" 2>/dev/null || echo 0)
+mine=$(($(date +%s) + 10800))
+restore_quiet() {
+    [ "$(cat "$quiet" 2>/dev/null)" = "$mine" ] || return 0
+    if [ "$before" -gt "$(date +%s)" ]; then set_quiet "$before"; else set_quiet 0; fi
+}
+trap restore_quiet EXIT
+set_quiet "$mine"
 
 clean() { sed -e 's/\x1b\[[0-9;]*m//g' -e "s/$serial/<tablet>/g" | tr '\r' '\n'; }
 {
@@ -35,7 +43,8 @@ clean() { sed -e 's/\x1b\[[0-9;]*m//g' -e "s/$serial/<tablet>/g" | tr '\r' '\n';
     free -h | head -2
     lspci | grep -i vga
     echo "load: $(uptime | sed 's/.*load average: //'); claude processes: $(pgrep -c claude)"
-    echo "power profile: $(powerprofilesctl get)"
+    echo "power profile: $(powerprofilesctl get); quiet flag already held until: $(date -d "@$before" "+%T")"
+    echo "busiest: $(ps -eo pcpu,comm --sort=-pcpu | sed -n 2,6p | tr -s "\n " " ")"
     echo "daemon: $("$HOME/.local/bin/uscreen" --version)"
     for p in com.uscreen com.harshp2008.uscreenpro; do
         echo "tablet $p: $(adb -s "$serial" shell dumpsys package "$p" | grep -m1 -o 'versionName=.*')"
