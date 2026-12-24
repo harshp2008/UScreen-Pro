@@ -57,7 +57,7 @@ fn last_logged() -> &'static Mutex<HashMap<String, Consent>> {
     C.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// This computer's name as the device shows it ("Second screen for <name>"): the kernel host
+/// This computer's name as the device shows it (`Second screen for <name>`): the kernel host
 /// name, cut down to characters that are safe inside a quoted remote shell word.
 pub fn computer_name() -> String {
     let raw = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();

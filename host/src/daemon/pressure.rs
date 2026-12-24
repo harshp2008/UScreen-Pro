@@ -223,7 +223,7 @@ pub fn top_memory_users(n: usize) -> Vec<(String, u64)> {
     v
 }
 
-/// `Name` and `VmRSS` (kB) from the text of /proc/<pid>/status. Kernel threads have no VmRSS.
+/// `Name` and `VmRSS` (kB) from the text of `/proc/<pid>/status`. Kernel threads have no VmRSS.
 pub fn parse_status(text: &str) -> Option<(String, u64)> {
     let name = text
         .lines()
@@ -240,7 +240,7 @@ pub fn parse_status(text: &str) -> Option<(String, u64)> {
     Some((name, rss))
 }
 
-/// `Pss` (kB) from the text of /proc/<pid>/smaps_rollup.
+/// `Pss` (kB) from the text of `/proc/<pid>/smaps_rollup`.
 pub fn parse_pss(text: &str) -> Option<u64> {
     text.lines()
         .find_map(|l| l.strip_prefix("Pss:"))?
