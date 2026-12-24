@@ -163,7 +163,7 @@ Taken again after the other runs eased off (25 Dec; the load fell to 1.98 at 00:
 | over 50/s | 56.2 (3 windows) | 86.8 | no window |
 
   So "idles around 90" is what a still screen gives at the 90 setting, and both builds pace the same way: **no regression**, and nothing was changed in the code. An earlier draft of this record blamed an "85% floor"; that 85% is the shortest gap allowed between two new frames, not an idle rate.
-- **"Sometimes 30":** not reproduced. The software decoder is the likely way to get there.
+- **"Sometimes 30":** found during step 4 (below): a helper started while the laptop was very busy ran without Max Performance, and then a still screen is sent about 30 times a second. Fixed there.
 
 ### Super+P and the main screen, on the real desktop (`superp.sh`, `mon.py`)
 
@@ -230,13 +230,45 @@ New build 45bf02d installed on the laptop (`build-all.sh`) and as `com.harshp200
 
 **For step 6**: there is no release signing key on this laptop; the "Protect release tags" rule blocks creating `v*` tags with no bypass; `main` requires linear history (squash or rebase, undone with `git revert <sha>`); there is no release workflow in CI, so publishing is `make publish`; `build-release.sh` compiles the helper **without** its built-in encoder, which needs measuring; it builds on Debian 12 (glibc 2.36) while the install page says Ubuntu 22.04 (2.35) works.
 
+### Step 4: the new build on the real tablet (25 Dec, 00:25 to 00:45 IST)
+
+`./build-all.sh` from 939a6d9, then again from c615540 (the fix below). The daemon updated the tablet app itself and opened it (`1.3.0-alpha.1+<commit>`, versionCode 23). Load 4 to 7 throughout, other runs still working; no input on the laptop from Harsh (checked against the desktop's idle time before each step that restarted the stream).
+
+| Check | Result |
+| :--- | :--- |
+| App opens; first-run note's "Open GitHub" goes to `github.com/harshp2008/UScreen-Pro` | PASS (the note: second test window) |
+| Stream over USB, hardware decoder | PASS. The tablet refuses the low-latency setup (error 1100, record 114) and uses the decoder without it |
+| Stream over Wi-Fi; switching between USB and Wi-Fi without dropping | **NOT RUN**: no packet gets through between laptop and tablet on this network |
+| Touch (`inputpad.py` covers the tablet's output and records; input injected on the tablet) | PASS: taps arrive where tapped (1280,800 of 2560x1600 at 736,460 of 1472x920) and a swipe arrives as a touch drag |
+| Pen, mouse mode (`stylus_style = "auto"`, no art app focused) | PASS: clicks and drags at the right places |
+| Pen, tablet mode (`uscreen toggle-tablet`, then toggled back) | PASS: a pen tool with pressure |
+| Tray icon | registered; its new item passed in the second window |
+
+Injected input always carries full pressure. **Varying pressure, tilt, hover and palm rejection with the real S Pen are not verified.**
+
+### A fault found by measuring, and fixed (7ae7606)
+
+To compare at the 90 setting, the 18 Dec build was run again (`oldidle.sh` with `measure.sh`). Its first run sent 45 frames a second during motion against the new build's 74. The capture and latency code is identical in the two, and the old daemon's log said why: `Failed or timed out querying powerprofilesctl`. The query had **500 ms**; `powerprofilesctl` is a Python script and took longer on the busy laptop, so the helper started without `--max-performance`, silently, for the whole session. A still screen is then sent about 30 times a second. The journal shows this 4 times since 21 Dec. The limit is now 5 s and a query that overruns is killed; two new tests drive it with a slow stand-in (281 host tests pass). Undo: revert 7ae7606.
+
+### Speed at the 90 setting, both in Max Performance
+
+| Median of three 10 s runs unless said | 18 Dec build (686a829) | 1.3.0-alpha.1 (939a6d9) |
+| :--- | :-: | :-: |
+| Capture to screen, p50 / p95 | 27.5 / 39.6 ms | 26.5 / 39.0 ms |
+| Encoder to screen, p50 / p95 | 20.2 / 40.7 ms | 20.3 / 38.4 ms |
+| Sparse motion, capture to screen p50 / p95 | 27.2 / 43.9 ms | 26.8 / 41.8 ms |
+| Frames acknowledged per 10 s of motion | 727, 733, 735 (one run 313, load spike) | 704, 732, 746 |
+| Cursor: gap between moves on arrival, p50 / p90 | 11 / 21 ms | 11 / 20 ms |
+
+**No regression.** In standard pacing (the first, unequal run) the p95 was lower, 27 ms encoder to screen, with far fewer frames and a burstier cursor (p90 gap 35 ms); that is the trade Max Performance makes, in both builds. Raw output: `128_tools/results/`.
+
 ### Done, to do, bugs
 
-**Done**: step 1. Step 2 (Super+P), except the Wi-Fi-drop path on hardware. Step 3.
+**Done**: step 1. Step 2 (Super+P), except the Wi-Fi-drop path on hardware. Step 3. Step 4, except Wi-Fi, handover and the real S Pen.
 
-**To do**: steps 4 (first-run path on the tablet: pen, touch, Wi-Fi, handover; rebuild the desktop app with f7e59d5), 5 (side by side), 6 (release).
+**To do**: steps 5 (side by side), 6 (release).
 
-**Bugs found**: record 111's consent question went to the old app ID after batch 1's rename (fixed in step 1). Super+P (fixed, step 2). `build-all.sh`: kill by pattern (ac61875) and the held lock (9212c89), both fixed. Open: the tablet app's return to the hardware decoder; the new app not opened after the upgrade; hanging `adb connect` calls.
+**Bugs found**: record 111's consent question went to the old app ID after batch 1's rename (fixed in step 1). Super+P (fixed, step 2). `build-all.sh`: kill by pattern (ac61875) and the held lock (9212c89), both fixed. A busy moment switching Max Performance off (fixed, step 4). Open: the tablet app's return to the hardware decoder; the new app not opened after the first upgrade (it was opened in step 4's two upgrades); hanging `adb connect` calls.
 
 
 ## Not verified
