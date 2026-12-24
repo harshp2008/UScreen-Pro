@@ -195,11 +195,46 @@ Also not verified: the app-lock extension's change (GNOME loads extension code a
 
 New build 45bf02d installed on the laptop (`build-all.sh`) and as `com.harshp2008.uscreenpro` on the tablet, streaming over USB; `uscreen.service` active with the new unit file. The old `com.uscreen` app is still installed (stopped). Layout: `eDP-1` primary, the tablet to its right. Tablet adb back to USB only. `config.toml` unchanged by the window; afterwards only `fps` was set to 90 (above). To go back to the old build: the commands in "The live setup before this run".
 
+### Step 3: version 1.3.0-alpha.1 and the package name
+
+
+
+### Decisions, and how to undo each
+
+| Decision | Example | Undo |
+| :--- | :--- | :--- |
+| One version everywhere, written by `scripts/update-release-metadata.sh`, which now takes `X.Y.Z-alpha.N` and covers the Makefile, the three `Cargo.toml`, `tauri.conf.json`, `package.json`, the tablet app, `CITATION.cff` and the packaging | `--check 1.3.0-alpha.1 2026-12-25` passes | run it with another version |
+| deb and rpm spell it `1.3.0~alpha.1`, Arch `1.3.0alpha1` with `_tagver` for the source address | all three sort it above 1.2.20 and below 1.3.0 | the script |
+| The tablet app's `versionName` is `1.3.0-alpha.1+<commit>`, `versionCode` 23; the daemon compares the part after `+` | `1.3.0-alpha.1+ae16958` against daemon `ae16958` | `versionName = gitVersionString` in `build.gradle.kts` |
+| Packages are called `uscreen-pro`, with Conflicts and Replaces (rpm: Obsoletes below 1.3.0) on `uscreen`. **The program keeps the name `uscreen`**: the only clash is with that other package, which Conflicts covers, and the service, config and scripts all use the name | installing `uscreen-pro` removes `uscreen` | the three package files |
+| Release files: `uscreen-pro-<v>-linux-x86_64.tar.gz`, `uscreen-pro_<v>_amd64.deb`, `uscreen-pro-<v>-1.x86_64.rpm`, `uscreen-pro-<v>-PKGBUILD.tar.gz`, `uscreen-pro-<v>.apk`. File names keep the `-`: GitHub rewrites `~` in names | | `build-packages.sh`, `publish-release.sh` |
+| The deb, rpm and tarball carry the tablet app, and the desktop app has it inside: the app is built first | the daemon can install it after `apt install` | `build-release.sh` |
+| The GNOME extension lists 45, 46 and 47 only (42 to 44 cannot load an ES module) | | `metadata.json` and `compat/versions.js` |
+| `publish-release.sh` makes a draft, checks every file is attached whole, then publishes; `-` in the version means prerelease; it uses `gh` | `DRAFT=1` stops at the draft | the script |
+
+### Faults found and fixed on the way (all would have broken the release)
+
+- No package declared **WebKitGTK**, which the desktop app needs: it would not have started after a clean install.
+- `PKGBUILD` changed into `UScreen-<version>`, the repository's old name, and compiled the helper without the ffmpeg libraries it now uses.
+- `publish-release.sh` looked for a literal `versionName` that the app has not had for a long time, so it could never pass.
+- A release's desktop app was built before any APK existed, so it carried none; `install.sh` did not copy the tarball's `uscreen.apk`.
+
+### Tested
+
+- Host tests 279 passed, 0 failed, 4 ignored; desktop app 14 passed; Android unit tests and debug build pass; `aapt2` reports `versionCode='23'` and `versionName='1.3.0-alpha.1+ae16958-dirty'` for the uncommitted build.
+- Clippy: 0 warnings (three older ones fixed: `pairing.rs`, `net/adb/display.rs`, a test in `capture/helper.rs`); `cargo fmt` clean.
+- Installer tests 60 passed, 0 failed; shellcheck passes; extension version lists agree; settings parity 0 differences.
+- Ordering: `dpkg --compare-versions`, `vercmp` (archlinux container), `rpm.vercmp` (fedora:41 container).
+
+**Not yet verified** (step 6): a real release build, and installing each package.
+
+**For step 6**: there is no release signing key on this laptop; the "Protect release tags" rule blocks creating `v*` tags with no bypass; `main` requires linear history (squash or rebase, undone with `git revert <sha>`); there is no release workflow in CI, so publishing is `make publish`; `build-release.sh` compiles the helper **without** its built-in encoder, which needs measuring; it builds on Debian 12 (glibc 2.36) while the install page says Ubuntu 22.04 (2.35) works.
+
 ### Done, to do, bugs
 
-**Done**: step 1. Step 2 (Super+P), except the Wi-Fi-drop path on hardware.
+**Done**: step 1. Step 2 (Super+P), except the Wi-Fi-drop path on hardware. Step 3.
 
-**To do**: steps 3 (version and package names), 4 (first-run path on the tablet: pen, touch, Wi-Fi, handover; rebuild the desktop app with f7e59d5), 5 (side by side), 6 (release).
+**To do**: steps 4 (first-run path on the tablet: pen, touch, Wi-Fi, handover; rebuild the desktop app with f7e59d5), 5 (side by side), 6 (release).
 
 **Bugs found**: record 111's consent question went to the old app ID after batch 1's rename (fixed in step 1). Super+P (fixed, step 2). `build-all.sh`: kill by pattern (ac61875) and the held lock (9212c89), both fixed. Open: the tablet app's return to the hardware decoder; the new app not opened after the upgrade; hanging `adb connect` calls.
 
