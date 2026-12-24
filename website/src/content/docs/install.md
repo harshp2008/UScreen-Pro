@@ -16,7 +16,7 @@ In a terminal with `whiptail` or `dialog` it asks which parts to install; otherw
 
 The installer detects the distribution family and installs the packages that family needs (`ffmpeg`, `adb`, the EVDI virtual-display module, a GTK 4 runtime for the fallback pen menu) with its own package manager. It needs root or `sudo` for that part, and installs everything else into your home directory.
 
-The release packages (`.deb`, `.rpm`, an Arch `PKGBUILD`) and the build scripts exist in `packaging/`. This project has **not run them**: only the installer script, and only on Ubuntu 24.04, has been run on a real system.
+The [release page](https://github.com/harshp2008/UScreen-Pro/releases) has a `.deb`, an `.rpm`, an Arch `PKGBUILD` and a tarball. For 1.3.0-alpha.1 the `.deb` was installed and removed in clean Ubuntu 24.04, Ubuntu 22.04 and Debian 12 containers and the `.rpm` in a Fedora 41 container; the `PKGBUILD` has not been built. Only Ubuntu 24.04 has been run with a tablet.
 
 ## The Android app
 

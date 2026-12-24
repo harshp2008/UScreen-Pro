@@ -25,9 +25,20 @@
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
+> **Alpha.** 1.3.0-alpha.1 is the first public release. It has been run on one setup: Ubuntu 24.04 with GNOME 46 on Wayland, and a Samsung Galaxy Tab S9 FE+. Expect rough edges; the pen is experimental. [Known shortcomings](https://harshp2008.github.io/UScreen-Pro/shortcomings/).
+
+<a id="install"></a>
+
 ## Set up in three steps
 
-1. **Run the installer.** `./scripts/install.sh` detects your distribution, shows what it will install, asks before it does, and tells you if you need to log out. (`--dry-run` shows every command first.)
+1. **Install.** On Ubuntu 24.04, download `uscreen-pro_1.3.0-alpha.1_amd64.deb` from the [1.3.0-alpha.1 release](https://github.com/harshp2008/UScreen-Pro/releases/tag/v1.3.0-alpha.1), then:
+
+   ```bash
+   sudo apt install ./uscreen-pro_1.3.0-alpha.1_amd64.deb
+   systemctl --user enable --now uscreen
+   ```
+
+   On other distributions take the tarball from the same page (or clone this repository) and run `./scripts/install.sh`: it detects your distribution, shows what it will install, asks before it does, and tells you if you need to log out. (`--dry-run` shows every command first.)
 2. **Add your tablet.** Open UScreen Pro, press **Add device** and plug the tablet in. The app is installed on it and wireless is set up for you. You turn on USB debugging once; the wizard shows how.
 3. **Use it.** Plug in whenever you like. If something looks off, run `uscreen doctor`.
 
@@ -67,7 +78,7 @@ Pro is smoother and comes back faster; it costs more tablet CPU and, at the medi
 
 ## Status
 
-Run on **Ubuntu 24.04, GNOME 46, Wayland** with a Galaxy Tab S9 FE+ and its S Pen, including pen pressure in Krita. **Not verified:** Tailscale and QR pairing. The screenshots are the app's sample data, not a connected tablet.
+**1.3.0-alpha.1, an alpha.** Run on **Ubuntu 24.04, GNOME 46, Wayland** with a Galaxy Tab S9 FE+ and its S Pen, including pen pressure in Krita. **Not verified:** other computers and tablets, Tailscale and QR pairing. The screenshots are the app's sample data, not a connected tablet.
 
 ## Credits
 

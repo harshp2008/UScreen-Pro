@@ -18,6 +18,9 @@ and must be updated together — the session token between them needs both.
 | `uscreen-pro-<ver>-PKGBUILD.tar.gz` | Arch, Manjaro, EndeavourOS, CachyOS | extract, `makepkg -si` — pulls `evdi-dkms` from the AUR |
 | `uscreen-pro-<ver>-linux-x86_64.tar.gz` | anything else, or Bazzite/Nobara | extract, `./scripts/install.sh` |
 
+Only Ubuntu 24.04 has been run with a tablet. The capture helper with its own video encoder (less lag) is used
+where FFmpeg 6 is present, as on Ubuntu 24.04; elsewhere ffmpeg does the encoding.
+
 The package is called `uscreen-pro` and replaces a package named `uscreen` (the original UScreen, or a UScreen
 Pro build from before 1.3.0): the two install the same files, so only one can be there at a time.
 
