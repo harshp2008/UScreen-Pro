@@ -11,7 +11,7 @@
 #   DRAFT=1 scripts/publish-release.sh <release-notes.md>   stop at the draft
 #
 # Needs a signed-in `gh` (or GH_TOKEN in the environment, never on a command
-# line) and the uscreen-build container for portable binaries.
+# line), Docker (the binaries are built in containers) and android/keystore.properties.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(sed -n 's/^VERSION = //p' Makefile)"

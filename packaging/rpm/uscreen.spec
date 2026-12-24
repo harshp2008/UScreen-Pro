@@ -20,6 +20,9 @@ Obsoletes:      uscreen < 1.3.0
 # Requires: the package must still install on Fedora, where evdi is built from
 # source.
 Recommends:     evdi
+# The helper with its own encoder needs FFmpeg 6 libraries; where they are missing the other one is used,
+# so they are not requirements of the package.
+%global __requires_exclude ^lib(avcodec|avutil|va)\\.so.*$
 
 %description
 Turns an Android tablet into a low-latency second monitor for a GNOME Wayland
@@ -34,7 +37,9 @@ install -Dm644 uscreen.apk           %{buildroot}%{_datadir}/uscreen/app-debug.a
 install -Dm755 bin/uscreen          %{buildroot}%{_bindir}/uscreen
 install -Dm755 bin/uscreen-menu     %{buildroot}%{_bindir}/uscreen-menu
 install -Dm755 bin/uscreen-pro-gui  %{buildroot}%{_bindir}/uscreen-pro-gui
-install -Dm755 bin/evdi_helper      %{buildroot}%{_libdir}/uscreen/evdi_helper
+# %%post links evdi_helper to whichever of the two loads on the system.
+install -Dm755 bin/evdi_helper       %{buildroot}%{_libdir}/uscreen/evdi_helper-portable
+install -Dm755 bin/evdi_helper-vaapi %{buildroot}%{_libdir}/uscreen/evdi_helper-vaapi
 install -Dm755 bin/libevdi.so.1.15.0 %{buildroot}%{_libdir}/uscreen/libevdi.so.1.15.0
 ln -sf libevdi.so.1.15.0            %{buildroot}%{_libdir}/uscreen/libevdi.so.1
 install -Dm644 scripts/uscreen.desktop %{buildroot}%{_datadir}/applications/uscreen.desktop
@@ -46,6 +51,11 @@ install -Dm644 packaging/uscreen-modules.conf %{buildroot}%{_modulesloaddir}/usc
 install -Dm644 packaging/60-uscreen-uinput.rules %{buildroot}%{_udevrulesdir}/60-uscreen-uinput.rules
 
 %post
+helper=evdi_helper-vaapi
+if ! libs="$(ldd %{_libdir}/uscreen/$helper 2>&1)" || echo "$libs" | grep -q "not found"; then
+    helper=evdi_helper-portable
+fi
+ln -sfn $helper %{_libdir}/uscreen/evdi_helper
 # initial_device_count is only read when evdi loads. Reload it so a device
 # exists now, not only after the next reboot.
 if lsmod | grep -q '^evdi'; then
@@ -66,7 +76,9 @@ udevadm trigger --name-match=uinput 2>/dev/null || true
 %{_bindir}/uscreen
 %{_bindir}/uscreen-menu
 %{_bindir}/uscreen-pro-gui
-%{_libdir}/uscreen/evdi_helper
+%ghost %{_libdir}/uscreen/evdi_helper
+%{_libdir}/uscreen/evdi_helper-portable
+%{_libdir}/uscreen/evdi_helper-vaapi
 %{_libdir}/uscreen/libevdi.so.1
 %{_libdir}/uscreen/libevdi.so.1.15.0
 %{_datadir}/uscreen/app-debug.apk

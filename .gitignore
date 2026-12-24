@@ -50,7 +50,7 @@ AGENTS.md
 *.local
 
 # portable build tree (scripts/build-release.sh)
-target-deb12/
+target-release/
 __pycache__/
 *.pyc
 

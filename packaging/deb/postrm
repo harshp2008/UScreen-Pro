@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# The link postinst made is not one of the package's own files.
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    rm -f /usr/lib/uscreen/evdi_helper
+    rmdir /usr/lib/uscreen 2>/dev/null || true
+fi

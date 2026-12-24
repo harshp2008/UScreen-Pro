@@ -161,7 +161,14 @@ install_files() {
         warn "uscreen-pro-gui not found, skipping"
     fi
     if [ -f "$src_bin/evdi_helper" ]; then
-        run cp "$src_bin/evdi_helper" "$BIN_DIR/evdi_helper"
+        # A release also carries a helper with its own encoder, which lags less.
+        # It needs FFmpeg 6 libraries, so take it only where it loads.
+        local helper="$src_bin/evdi_helper" libs
+        if [ -f "$src_bin/evdi_helper-vaapi" ] && libs="$(ldd "$src_bin/evdi_helper-vaapi" 2>&1)" \
+            && [[ "$libs" != *"not found"* ]]; then
+            helper="$src_bin/evdi_helper-vaapi"
+        fi
+        run cp "$helper" "$BIN_DIR/evdi_helper"
         # The release helper finds libevdi next to itself ($ORIGIN rpath).
         if ls "$src_bin"/libevdi.so.1* >/dev/null 2>&1; then run cp -P "$src_bin"/libevdi.so.1* "$BIN_DIR/"; fi
     elif [ -f "$PROJECT_DIR/host/evdi/evdi_helper" ]; then

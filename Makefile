@@ -144,12 +144,12 @@ publish:
 release-metadata:
 	./scripts/update-release-metadata.sh $(VERSION) $(or $(DATE),$(shell date +%F))
 
-## dist: Create portable release tarball via distrobox container or local fallback
+## dist: Create the release tarball and packages (needs Docker and the release signing key), or a local tarball
 dist:
-	@if distrobox list 2>/dev/null | grep -q ' uscreen-build '; then \
+	@if command -v docker >/dev/null && [ -f android/keystore.properties ]; then \
 		./scripts/build-release.sh && ./packaging/build-packages.sh; \
 	else \
-		echo "!! no uscreen-build container: building locally (NOT portable — see scripts/build-release.sh)"; \
+		echo "!! no Docker or no android/keystore.properties: building locally (NOT portable — see scripts/build-release.sh)"; \
 		$(MAKE) dist-local; \
 	fi
 

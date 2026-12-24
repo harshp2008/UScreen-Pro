@@ -153,13 +153,12 @@ every future release or users cannot update in place.
 
 ## Releasing (maintainers)
 
-Binaries are built in a Debian 12 container so they run on any current glibc:
+The Linux programs are built in Docker containers (`scripts/release-container.Dockerfile`):
+on Ubuntu 22.04, so they run there and on anything newer, plus a second capture helper on
+Ubuntu 24.04 that encodes the video itself (less lag; used where FFmpeg 6 is present). Needed:
+Docker, a JDK 21, the Android SDK and `android/keystore.properties`:
 
 ```bash
-distrobox create --image debian:12 --name uscreen-build
-# inside: build-essential pkg-config libdrm-dev git dpkg-dev fakeroot rpm curl,
-#         the X11/Wayland dev packages for the GUI, and rustup
-
 GH_TOKEN=... make publish NOTES=release-notes.md
 ```
 
