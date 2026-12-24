@@ -22,6 +22,18 @@ else
     export GIT_VERSION_STRING="${GIT_HASH}"
 fi
 
+# Start a long-lived program without this script's other open files. The app outlives the build: left open in it, a
+# lock the caller took with `flock ... ./build-all.sh` stays held for as long as the app runs.
+launch_detached() {
+    (
+        for f in /proc/"$BASHPID"/fd/*; do
+            n=${f##*/}
+            if [ "$n" -gt 2 ] && [ "$n" -ne 255 ]; then { exec {n}>&-; } 2>/dev/null || true; fi
+        done
+        exec setsid nohup "$@" >/dev/null 2>&1
+    ) &
+}
+
 echo "=========================================================="
 echo "  UScreen Pro Master Unified Build Pipeline"
 echo "  Version Stamp: ${GIT_VERSION_STRING}"
@@ -163,7 +175,7 @@ if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     eval "$(systemctl --user show-environment 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)=' | sed 's/^/export /')"
 fi
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-    nohup setsid "$BIN_DIR/uscreen-pro-gui" >/dev/null 2>&1 &
+    launch_detached "$BIN_DIR/uscreen-pro-gui"
     sleep 2
     if pgrep -x uscreen-pro-gui >/dev/null; then echo "  ✓ UScreen Pro reopened"; else echo "  ! UScreen Pro did not reopen; start it from the app grid" >&2; fi
 fi
