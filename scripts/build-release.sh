@@ -19,11 +19,17 @@ EVDI_TAG="v1.15.0"
 # distrobox enter reports success whatever the inner command returned, so a
 # sentinel file is the only reliable way to know the build actually finished.
 rm -f target-deb12/.build-ok
+# The tablet app is built first: the desktop app carries it inside itself (uscreen-pro-gui/src-tauri/build.rs).
+( cd android && ./gradlew assembleRelease -q )
+APK="$PWD/android/app/build/outputs/apk/release/app-release.apk"
+[ -f "$APK" ] || { echo "!! no signed release APK (is android/keystore.properties there?)"; exit 1; }
+
 distrobox enter "$CONTAINER" -- bash -lc "
   set -e
   export PATH=\"\$HOME/.cargo/bin:\$PATH\"
   cd '$PWD'
   export CARGO_TARGET_DIR='$PWD/target-deb12'
+  export USCREEN_APK='$APK'
   cargo build --release --locked --manifest-path host/Cargo.toml
   cargo build --release --locked --manifest-path menu/Cargo.toml
   (cd uscreen-pro-gui && npm ci && npm run tauri build -- --no-bundle)
@@ -47,7 +53,7 @@ for b in target-deb12/release/uscreen target-deb12/release/uscreen-menu target-d
 done
 
 # Same layout as `make dist-local`, from the portable binaries.
-D="dist/uscreen-$VERSION"
+D="dist/uscreen-pro-$VERSION"
 rm -rf "$D"; mkdir -p "$D/bin" "$D/scripts" "$D/packaging"
 cp target-deb12/release/uscreen target-deb12/release/uscreen-menu target-deb12/release/uscreen-pro-gui target-deb12/evdi_helper "$D/bin/"
 cp target-deb12/evdi-src/library/libevdi.so.1.15.0 "$D/bin/"
@@ -58,8 +64,8 @@ mkdir -p "$D/extensions" && cp -r extensions/uscreen-app-lock "$D/extensions/" &
 cp packaging/uscreen-evdi.conf packaging/uscreen-modules.conf packaging/uscreen.service packaging/60-uscreen-uinput.rules "$D/packaging/"
 mkdir -p "$D/packaging/icons" && cp packaging/icons/uscreen.svg packaging/icons/uscreen-pen.svg "$D/packaging/icons/"
 cp README.md "$D/"
-( cd android && ./gradlew assembleRelease -q && cp app/build/outputs/apk/release/app-release.apk "../$D/uscreen.apk" )
-tar -C dist -czf "dist/uscreen-$VERSION-linux-x86_64.tar.gz" "uscreen-$VERSION"
+cp "$APK" "$D/uscreen.apk"
+tar -C dist -czf "dist/uscreen-pro-$VERSION-linux-x86_64.tar.gz" "uscreen-pro-$VERSION"
 
 echo "  helper runpath: $(readelf -d "$D/bin/evdi_helper" | grep -i runpath | grep -oE "\[.*\]")"
-echo "✓ dist/uscreen-$VERSION-linux-x86_64.tar.gz (portable)"
+echo "✓ dist/uscreen-pro-$VERSION-linux-x86_64.tar.gz (portable)"

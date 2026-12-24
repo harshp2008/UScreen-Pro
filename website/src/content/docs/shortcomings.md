@@ -16,10 +16,6 @@ It needs the GNOME Shell extension to know which app has focus. Without it the p
 
 GNOME Shell on Wayland loads a new or changed extension only at login. The installer says so in its result line. The extension cannot be tested in a running session without logging out, so its changes are checked only for syntax and for agreement of the version lists.
 
-### The extension names Shell versions it cannot load
-
-`metadata.json` lists GNOME Shell 42 to 47, but the extension is written as an ES module, the format of GNOME 45 and later. Versions 42 to 44 cannot load it. The table in `compat/versions.js` marks them `unloadable`; the list in `metadata.json` was not changed.
-
 ### The update notice waits for a first release
 
 Since 17 December 2026 the daily update check asks this repository's release page (it used to ask the upstream project's, record 108). The repository has no published release yet, so the notice stays silent until one tagged above the installed version (1.3.0) is published.

@@ -5,7 +5,7 @@
 
 .PHONY: update all build build-helper install clean run android adb edid status stop list dist dist-local setup-system publish release-metadata
 
-VERSION = 1.2.12
+VERSION = 1.3.0-alpha.1
 
 CARGO = cargo
 CC = gcc
@@ -155,18 +155,18 @@ dist:
 
 ## dist-local: Package release tarball locally
 dist-local: build
-	rm -rf dist/uscreen-$(VERSION)
-	mkdir -p dist/uscreen-$(VERSION)/bin dist/uscreen-$(VERSION)/scripts dist/uscreen-$(VERSION)/packaging
-	cp target/release/uscreen target/release/uscreen-menu target/release/uscreen-pro-gui host/evdi/evdi_helper dist/uscreen-$(VERSION)/bin/
-	cp scripts/install.sh scripts/uscreen.desktop scripts/uscreen.service dist/uscreen-$(VERSION)/scripts/
-	cp -r scripts/lib dist/uscreen-$(VERSION)/scripts/lib
-	mkdir -p dist/uscreen-$(VERSION)/extensions && cp -r extensions/uscreen-app-lock dist/uscreen-$(VERSION)/extensions/ && rm -rf dist/uscreen-$(VERSION)/extensions/uscreen-app-lock/tests
-	cp packaging/uscreen-evdi.conf packaging/uscreen-modules.conf packaging/uscreen.service packaging/60-uscreen-uinput.rules dist/uscreen-$(VERSION)/packaging/
-	mkdir -p dist/uscreen-$(VERSION)/packaging/icons && cp packaging/icons/uscreen.svg packaging/icons/uscreen-pen.svg dist/uscreen-$(VERSION)/packaging/icons/
-	cp README.md dist/uscreen-$(VERSION)/
-	cd android && ./gradlew assembleRelease -q && cp app/build/outputs/apk/release/app-release.apk ../dist/uscreen-$(VERSION)/uscreen.apk 2>/dev/null || true
-	tar -C dist -czf dist/uscreen-$(VERSION)-linux-x86_64.tar.gz uscreen-$(VERSION)
-	@echo "✓ Release: dist/uscreen-$(VERSION)-linux-x86_64.tar.gz"
+	rm -rf dist/uscreen-pro-$(VERSION)
+	mkdir -p dist/uscreen-pro-$(VERSION)/bin dist/uscreen-pro-$(VERSION)/scripts dist/uscreen-pro-$(VERSION)/packaging
+	cp target/release/uscreen target/release/uscreen-menu target/release/uscreen-pro-gui host/evdi/evdi_helper dist/uscreen-pro-$(VERSION)/bin/
+	cp scripts/install.sh scripts/uscreen.desktop scripts/uscreen.service dist/uscreen-pro-$(VERSION)/scripts/
+	cp -r scripts/lib dist/uscreen-pro-$(VERSION)/scripts/lib
+	mkdir -p dist/uscreen-pro-$(VERSION)/extensions && cp -r extensions/uscreen-app-lock dist/uscreen-pro-$(VERSION)/extensions/ && rm -rf dist/uscreen-pro-$(VERSION)/extensions/uscreen-app-lock/tests
+	cp packaging/uscreen-evdi.conf packaging/uscreen-modules.conf packaging/uscreen.service packaging/60-uscreen-uinput.rules dist/uscreen-pro-$(VERSION)/packaging/
+	mkdir -p dist/uscreen-pro-$(VERSION)/packaging/icons && cp packaging/icons/uscreen.svg packaging/icons/uscreen-pen.svg dist/uscreen-pro-$(VERSION)/packaging/icons/
+	cp README.md dist/uscreen-pro-$(VERSION)/
+	cd android && ./gradlew assembleRelease -q && cp app/build/outputs/apk/release/app-release.apk ../dist/uscreen-pro-$(VERSION)/uscreen.apk 2>/dev/null || true
+	tar -C dist -czf dist/uscreen-pro-$(VERSION)-linux-x86_64.tar.gz uscreen-pro-$(VERSION)
+	@echo "✓ Release: dist/uscreen-pro-$(VERSION)-linux-x86_64.tar.gz"
 
 ## clean: Remove build artifacts, binaries, and temporary release directories
 clean:

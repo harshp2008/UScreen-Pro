@@ -206,12 +206,13 @@ pub async fn installed_version(serial: &str) -> Option<String> {
     parse_version_name(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// The `versionName=` value in `dumpsys package` output.
+/// The build stamp in `dumpsys package` output: `versionName` is `1.3.0-alpha.1+82b9705`, and only the part after
+/// the `+` is compared with this daemon. An app from before 1.3.0 has the stamp alone.
 fn parse_version_name(dumpsys: &str) -> Option<String> {
     dumpsys
         .lines()
         .find_map(|l| l.trim().strip_prefix("versionName="))
-        .map(|v| v.trim().to_string())
+        .map(|v| v.trim().rsplit('+').next().unwrap_or_default().to_string())
         .filter(|v| !v.is_empty())
 }
 
@@ -368,6 +369,10 @@ mod tests {
     fn reads_version_name_from_dumpsys() {
         let text = "Packages:\n  Package [com.uscreen] (abc):\n    versionCode=22 minSdk=29\n    versionName=82b9705-dirty\n    splits=[base]\n";
         assert_eq!(parse_version_name(text).as_deref(), Some("82b9705-dirty"));
+        assert_eq!(
+            parse_version_name("    versionName=1.3.0-alpha.1+82b9705\n").as_deref(),
+            Some("82b9705")
+        );
         assert_eq!(
             parse_version_name("Unable to find package: com.uscreen"),
             None

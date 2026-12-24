@@ -1,9 +1,11 @@
-Package: uscreen
-Version: 1.2.12
+Package: uscreen-pro
+Version: 1.3.0~alpha.1
 Section: video
 Priority: optional
 Architecture: amd64
-Depends: ffmpeg, adb | android-tools-adb, libdrm2, libgtk-4-1
+Depends: ffmpeg, adb | android-tools-adb, libdrm2, libgtk-4-1, libwebkit2gtk-4.1-0
+Conflicts: uscreen
+Replaces: uscreen
 Recommends: evdi-dkms
 Maintainer: Harsh Patel <69468393+harshp2008@users.noreply.github.com>
 Homepage: https://github.com/harshp2008/UScreen-Pro

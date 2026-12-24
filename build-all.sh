@@ -223,6 +223,7 @@ if command -v adb >/dev/null 2>&1 && systemctl --user is-active --quiet uscreen.
         ver=""
         for _ in $(seq 1 45); do
             ver=$(adb -s "$serial" shell dumpsys package com.harshp2008.uscreenpro 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r')
+            ver=${ver##*+} # versionName is <release>+<commit>
             [ "$ver" = "$GIT_VERSION_STRING" ] && break
             sleep 2
         done

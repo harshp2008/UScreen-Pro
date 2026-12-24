@@ -5,13 +5,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(sed -n 's/^VERSION = //p' Makefile)"
-D="dist/uscreen-$VERSION"
+D="dist/uscreen-pro-$VERSION"
+# The package formats spell a prerelease so that it sorts below the release (see update-release-metadata.sh).
+TILDE="~"
+PKGVER="${VERSION/-/$TILDE}"
+ARCHVER="$(sed -E 's/-(alpha|beta|rc)\./\1/' <<<"$VERSION")"
 [ -x "$D/bin/uscreen" ] || { echo "run scripts/build-release.sh first"; exit 1; }
 
 distrobox enter "${USCREEN_BUILD_CONTAINER:-uscreen-build}" -- bash -lc '
   set -e
   cd '"$PWD"'
-  V='"$VERSION"'; D='"$D"'
+  V='"$VERSION"'; P='"$PKGVER"'; D='"$D"'
 
   # ---- .deb ----
   R=dist/deb-root; rm -rf "$R"
@@ -21,6 +25,7 @@ distrobox enter "${USCREEN_BUILD_CONTAINER:-uscreen-build}" -- bash -lc '
   install -Dm755 $D/bin/evdi_helper    $R/usr/lib/uscreen/evdi_helper
   install -Dm755 $D/bin/libevdi.so.1.15.0 $R/usr/lib/uscreen/libevdi.so.1.15.0
   ln -sf libevdi.so.1.15.0 $R/usr/lib/uscreen/libevdi.so.1
+  install -Dm644 $D/uscreen.apk $R/usr/share/uscreen/app-debug.apk
   install -Dm644 scripts/uscreen.desktop $R/usr/share/applications/uscreen.desktop
   install -Dm644 packaging/icons/uscreen.svg     $R/usr/share/icons/hicolor/scalable/apps/uscreen.svg
   install -Dm644 packaging/icons/uscreen-pen.svg $R/usr/share/icons/hicolor/scalable/apps/uscreen-pen.svg
@@ -29,19 +34,20 @@ distrobox enter "${USCREEN_BUILD_CONTAINER:-uscreen-build}" -- bash -lc '
   install -Dm644 packaging/uscreen-modules.conf $R/usr/lib/modules-load.d/uscreen.conf
   install -Dm644 packaging/60-uscreen-uinput.rules $R/usr/lib/udev/rules.d/60-uscreen-uinput.rules
   mkdir -p $R/DEBIAN
-  sed "s/^Version: .*/Version: $V/" packaging/deb/control > $R/DEBIAN/control
+  sed "s/^Version: .*/Version: $P/" packaging/deb/control > $R/DEBIAN/control
   install -m755 packaging/deb/postinst $R/DEBIAN/postinst
-  fakeroot dpkg-deb --build --root-owner-group $R dist/uscreen_${V}_amd64.deb
-  dpkg-deb --info dist/uscreen_${V}_amd64.deb | grep -E "Package|Version|Depends"
+  fakeroot dpkg-deb --build --root-owner-group $R dist/uscreen-pro_${V}_amd64.deb
+  dpkg-deb --info dist/uscreen-pro_${V}_amd64.deb | grep -E "Package|Version|Depends"
 
   # ---- .rpm ----
   RB=$PWD/dist/rpmbuild; rm -rf $RB; mkdir -p $RB/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
-  cp dist/uscreen-$V-linux-x86_64.tar.gz $RB/SOURCES/
-  sed "s/^Version:.*/Version:        $V/" packaging/rpm/uscreen.spec > $RB/SPECS/uscreen.spec
+  cp dist/uscreen-pro-$V-linux-x86_64.tar.gz $RB/SOURCES/
+  sed -e "s/^Version:.*/Version:        $P/" -e "s/^%global tagver .*/%global tagver   $V/" packaging/rpm/uscreen.spec > $RB/SPECS/uscreen.spec
   rpmbuild --define "_topdir $RB" --define "_userunitdir /usr/lib/systemd/user" --define "_libdir /usr/lib64" \
            --define "_modprobedir /usr/lib/modprobe.d" --define "_modulesloaddir /usr/lib/modules-load.d" --define "_udevrulesdir /usr/lib/udev/rules.d" \
            -bb $RB/SPECS/uscreen.spec 2>&1 | grep -E "Wrote|error" 
-  cp $RB/RPMS/x86_64/uscreen-$V-*.rpm dist/
+  cp $RB/RPMS/x86_64/uscreen-pro-$P-*.rpm dist/uscreen-pro-$V-1.x86_64.rpm
+  cp $D/uscreen.apk dist/uscreen-pro-$V.apk
 '
 # Arch users get the PKGBUILD as a release file too; makepkg needs the
 # install script next to it, hence a small archive rather than a bare file.
@@ -49,10 +55,10 @@ distrobox enter "${USCREEN_BUILD_CONTAINER:-uscreen-build}" -- bash -lc '
 # PKGBUILD in 1.1.0 through 1.2.6 still said 1.1.0 and built the old source
 # (#21).
 A="$(mktemp -d)"
-sed "s/^pkgver=.*/pkgver=$VERSION/" packaging/arch/PKGBUILD > "$A/PKGBUILD"
+sed -e "s/^pkgver=.*/pkgver=$ARCHVER/" -e "s/^_tagver=.*/_tagver=$VERSION/" packaging/arch/PKGBUILD > "$A/PKGBUILD"
 cp packaging/arch/uscreen.install "$A/"
-grep -qx "pkgver=$VERSION" "$A/PKGBUILD" || { echo "!! PKGBUILD has no pkgver line"; exit 1; }
-tar -C "$A" -czf "dist/uscreen-$VERSION-PKGBUILD.tar.gz" PKGBUILD uscreen.install
+grep -qx "pkgver=$ARCHVER" "$A/PKGBUILD" || { echo "!! PKGBUILD has no pkgver line"; exit 1; }
+tar -C "$A" -czf "dist/uscreen-pro-$VERSION-PKGBUILD.tar.gz" PKGBUILD uscreen.install
 rm -rf "$A"
 
 ls -la dist/*.deb dist/*.rpm dist/*PKGBUILD*

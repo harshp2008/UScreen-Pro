@@ -20,7 +20,7 @@ The release packages (`.deb`, `.rpm`, an Arch `PKGBUILD`) and the build scripts 
 
 ## The Android app
 
-Install `uscreen.apk` on the tablet and turn on USB debugging (Settings, About, tap *Build number* seven times, then Developer options, USB debugging). The first time you plug in, accept the "Allow USB debugging" prompt on the tablet. The minimum Android version is 8.1.
+Install `uscreen-pro-<ver>.apk` on the tablet and turn on USB debugging (Settings, About, tap *Build number* seven times, then Developer options, USB debugging). The first time you plug in, accept the "Allow USB debugging" prompt on the tablet. The minimum Android version is 8.1.
 
 ## After the install
 

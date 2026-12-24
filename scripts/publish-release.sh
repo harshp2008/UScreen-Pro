@@ -3,10 +3,15 @@
 #
 # The set is checked before anything touches the network: a release with a
 # file missing is exactly how the PKGBUILD got left out of 1.1.0, so this
-# script would rather fail than publish half a release.
+# script would rather fail than publish half a release. The release is made as
+# a draft and published only once every file is attached, so nobody sees it
+# incomplete. A version with a "-" (1.3.0-alpha.1) is marked as a prerelease.
 #
-# Needs GH_TOKEN in the environment (never passed on a command line) and the
-# uscreen-build container for portable binaries.
+#   scripts/publish-release.sh <release-notes.md>           publish
+#   DRAFT=1 scripts/publish-release.sh <release-notes.md>   stop at the draft
+#
+# Needs a signed-in `gh` (or GH_TOKEN in the environment, never on a command
+# line) and the uscreen-build container for portable binaries.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(sed -n 's/^VERSION = //p' Makefile)"
@@ -14,74 +19,61 @@ REPO="harshp2008/UScreen-Pro"
 # The date that goes on the website and in CITATION.cff. Today unless the
 # release was dated in advance.
 RELEASE_DATE="${RELEASE_DATE:-$(date +%F)}"
-: "${GH_TOKEN:?set GH_TOKEN first}"
+
+NOTES="${1:-}"
+[ -n "$NOTES" ] && [ -f "$NOTES" ] || { echo "usage: $0 <release-notes.md>  (tag v$VERSION must exist on origin)"; exit 1; }
+NOTES="$(realpath "$NOTES")"
+gh auth status >/dev/null 2>&1 || { echo "!! gh is not signed in (gh auth login, or set GH_TOKEN)"; exit 1; }
 
 # Every place that repeats the version has to agree with the Makefile before
 # anything is built, so the public page never advertises the previous release.
-for f in host/Cargo.toml menu/Cargo.toml; do
-  grep -q "^version = \"$VERSION\"" "$f" || { echo "!! $f is not at version $VERSION"; exit 1; }
-done
-grep -q "versionName = \"$VERSION\"" android/app/build.gradle.kts \
-  || { echo "!! android/app/build.gradle.kts versionName is not $VERSION"; exit 1; }
-grep -q "^## $VERSION — $RELEASE_DATE" CHANGELOG.md \
-  || { echo "!! CHANGELOG.md has no '## $VERSION — $RELEASE_DATE' entry (set RELEASE_DATE=YYYY-MM-DD if the release is dated differently)"; exit 1; }
 ./scripts/update-release-metadata.sh --check "$VERSION" "$RELEASE_DATE" \
-  || { echo "!! website/citation metadata is stale — run 'scripts/update-release-metadata.sh $VERSION $RELEASE_DATE', commit, then publish again"; exit 1; }
-
+  || { echo "!! version or date is stale — run 'scripts/update-release-metadata.sh $VERSION $RELEASE_DATE', commit, then publish again"; exit 1; }
+grep -qF "## $VERSION — $RELEASE_DATE" CHANGELOG.md \
+  || { echo "!! CHANGELOG.md has no '## $VERSION — $RELEASE_DATE' entry (set RELEASE_DATE=YYYY-MM-DD if the release is dated differently)"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "!! uncommitted changes — commit first"; exit 1; }
+git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null \
+  || { echo "!! tag v$VERSION is not on origin — create and push it first"; exit 1; }
 
 ./scripts/build-release.sh
 ./packaging/build-packages.sh
 
 # The complete set. Add here when a release gains a file; the check below
 # keeps every future release honest about it.
-ASSETS=(
-  "dist/uscreen-$VERSION-linux-x86_64.tar.gz:application/gzip"
-  "dist/uscreen_${VERSION}_amd64.deb:application/vnd.debian.binary-package"
-  "dist/uscreen-$VERSION-1.x86_64.rpm:application/x-rpm"
-  "dist/uscreen-$VERSION-PKGBUILD.tar.gz:application/gzip"
-  "dist/uscreen-$VERSION/uscreen.apk:application/vnd.android.package-archive"
+NAMES=(
+  "uscreen-pro-$VERSION-linux-x86_64.tar.gz"
+  "uscreen-pro_${VERSION}_amd64.deb"
+  "uscreen-pro-$VERSION-1.x86_64.rpm"
+  "uscreen-pro-$VERSION-PKGBUILD.tar.gz"
+  "uscreen-pro-$VERSION.apk"
 )
-for a in "${ASSETS[@]}"; do
-  f="${a%%:*}"
-  [ -f "$f" ] || { echo "!! missing: $f — not publishing an incomplete release"; exit 1; }
+for n in "${NAMES[@]}"; do
+  [ -f "dist/$n" ] || { echo "!! missing: dist/$n — not publishing an incomplete release"; exit 1; }
 done
-echo "All $(( ${#ASSETS[@]} )) files present."
+echo "All $(( ${#NAMES[@]} )) files present."
 
 # Checksums for everything above, published alongside.
-( cd dist && sha256sum "uscreen-$VERSION-linux-x86_64.tar.gz" "uscreen_${VERSION}_amd64.deb" \
-    "uscreen-$VERSION-1.x86_64.rpm" "uscreen-$VERSION-PKGBUILD.tar.gz" > SHA256SUMS \
-  && cp "uscreen-$VERSION/uscreen.apk" . && sha256sum uscreen.apk >> SHA256SUMS && rm uscreen.apk )
-ASSETS+=("dist/SHA256SUMS:text/plain")
+( cd dist && sha256sum "${NAMES[@]}" > SHA256SUMS )
+NAMES+=("SHA256SUMS")
 
-NOTES="${1:-}"
-[ -n "$NOTES" ] && [ -f "$NOTES" ] || { echo "usage: $0 <release-notes.md>  (tag v$VERSION must exist on origin)"; exit 1; }
-
-git rev-parse "v$VERSION" >/dev/null 2>&1 || { echo "!! tag v$VERSION does not exist — create and push it first"; exit 1; }
-
+PRERELEASE=()
+case "$VERSION" in *-*) PRERELEASE=(--prerelease) ;; esac
 # The release title is what shows up in feeds and search results, so it says
 # what the project is rather than just the tag.
-TITLE="UScreen Pro $VERSION — USB second monitor for Linux with S Pen support"
+( cd dist && gh release create "v$VERSION" --repo "$REPO" --verify-tag --draft "${PRERELEASE[@]}" \
+    --title "UScreen Pro $VERSION — USB second monitor for Linux" \
+    --notes-file "$NOTES" "${NAMES[@]}" )
 
-RID=$(python3 - "$NOTES" "$VERSION" "$TITLE" "$REPO" <<'PY'
-import json, sys, urllib.request
-body = open(sys.argv[1]).read()
-v, title = sys.argv[2], sys.argv[3]
-req = urllib.request.Request(
-    f"https://api.github.com/repos/{sys.argv[4]}/releases",
-    data=json.dumps({"tag_name": f"v{v}", "name": title, "body": body}).encode(),
-    headers={"Authorization": "Bearer " + __import__("os").environ["GH_TOKEN"],
-             "Content-Type": "application/json"})
-print(json.load(urllib.request.urlopen(req))["id"])
-PY
-)
-echo "release id: $RID"
-
-for a in "${ASSETS[@]}"; do
-  f="${a%%:*}"; t="${a##*:}"; n="$(basename "$f")"
-  curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: $t" \
-    --data-binary @"$f" \
-    "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$n" \
-    | python3 -c "import json,sys; d=json.load(sys.stdin); print(' ', d.get('name'), d.get('state','?'))"
+# Every file must be attached, whole, before anyone can see the release.
+attached="$(gh release view "v$VERSION" --repo "$REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"')"
+for n in "${NAMES[@]}"; do
+  grep -qxF "$n $(stat -c %s "dist/$n")" <<<"$attached" \
+    || { echo "!! $n is not attached whole; the release stays a draft"; exit 1; }
 done
-echo "✓ https://github.com/$REPO/releases/tag/v$VERSION"
+
+if [ "${DRAFT:-0}" = 1 ]; then
+  echo "✓ Draft ready. Publish it with: gh release edit v$VERSION --repo $REPO --draft=false"
+else
+  gh release edit "v$VERSION" --repo "$REPO" --draft=false
+  echo "✓ https://github.com/$REPO/releases/tag/v$VERSION"
+fi

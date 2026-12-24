@@ -177,10 +177,16 @@ install_files() {
     run chmod +x "$BIN_DIR/uscreen" "$BIN_DIR/evdi_helper" 2>/dev/null || true
     info "Binaries installed to $BIN_DIR"
 
-    if [ -f "$PROJECT_DIR/android/app/build/outputs/apk/debug/app-debug.apk" ]; then
-        run cp "$PROJECT_DIR/android/app/build/outputs/apk/debug/app-debug.apk" "$DATA_DIR/app-debug.apk"
-        info "APK copied to $DATA_DIR/app-debug.apk"
-    fi
+    # A release tarball carries uscreen.apk at its top; a source checkout has the debug build.
+    local apk
+    for apk in "$PROJECT_DIR/uscreen.apk" "$PROJECT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"; do
+        if [ -f "$apk" ]; then
+            run mkdir -p "$DATA_DIR"
+            run cp "$apk" "$DATA_DIR/app-debug.apk"
+            info "APK copied to $DATA_DIR/app-debug.apk"
+            break
+        fi
+    done
 
     # Absolute path: the app menu does not necessarily have ~/.local/bin on its PATH.
     sed "s|^Exec=.*|Exec=$BIN_DIR/uscreen-pro-gui|" "$SCRIPT_DIR/uscreen.desktop" | write_file "$APP_DIR/uscreen-pro.desktop"

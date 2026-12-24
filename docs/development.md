@@ -164,20 +164,23 @@ GH_TOKEN=... make publish NOTES=release-notes.md
 ```
 
 `make publish` runs `scripts/build-release.sh` and `packaging/build-packages.sh`,
-refuses to continue unless all five release files exist, creates the GitHub
-release for the already-pushed tag (titled *UScreen X.Y.Z — USB second monitor
-for Linux with S Pen support*) and uploads everything plus `SHA256SUMS`.
+refuses to continue unless all five release files exist, creates a draft GitHub
+release for the already-pushed tag, uploads everything plus `SHA256SUMS`, and
+publishes it once every file is attached (`DRAFT=1` stops at the draft). A
+version with a `-` in it is published as a prerelease.
 
-Before that, for a new version:
+Before that, for a new version (`X.Y.Z`, or `X.Y.Z-alpha.N`):
 
-1. Bump `VERSION` in the Makefile, `version` in both `Cargo.toml` files and
-   `versionCode`/`versionName` in `android/app/build.gradle.kts`.
-2. Add a `## X.Y.Z — YYYY-MM-DD` entry to `CHANGELOG.md`.
-3. `make release-metadata DATE=YYYY-MM-DD` (or
-   `scripts/update-release-metadata.sh X.Y.Z YYYY-MM-DD`): rewrites the
-   version and date in `CITATION.cff` and the packaging files. The website
-   (`website/`) is built from the repository and needs no edit.
-4. Commit, tag `vX.Y.Z`, push both.
+1. `scripts/update-release-metadata.sh X.Y.Z YYYY-MM-DD`: rewrites the version
+   in the Makefile, the `Cargo.toml` files, the desktop app's
+   `tauri.conf.json` and `package.json`, `releaseVersion` in
+   `android/app/build.gradle.kts`, the packaging files and `CITATION.cff`
+   (and its date). Build once so `Cargo.lock` follows, and run
+   `npm install --package-lock-only` in `uscreen-pro-gui/`.
+2. Raise `versionCode` in `android/app/build.gradle.kts` by one.
+3. Add a `## X.Y.Z — YYYY-MM-DD` entry to `CHANGELOG.md`.
+4. Commit, tag `vX.Y.Z`, push both. The repository's rule "Protect release
+   tags" blocks creating `v*` tags, so the maintainer has to lift it for this.
 
 `make publish` re-checks all of it (`update-release-metadata.sh --check`,
 the Cargo/Gradle versions, the changelog entry) and stops with a message
