@@ -49,6 +49,49 @@ Done; the port and its one fix are written up in record 127 ("Brought onto alpha
 - Tests after both: host 268 passed, 0 failed, 3 ignored; desktop app 13 passed; Android 73 passed; debug APK builds. Script: `128_tools/checks.sh`.
 - `cargo clippy --all-targets` still warns three times (desktop app `collapsible_if`, host `map_or`, one test's field assignment); they are fixed in step 3.
 
+## Step 2: Super+P leaves the laptop without its top bar
+
+### What happens, seen on this laptop
+
+- Normal layout: `eDP-1` primary at 0,0 (1920x1080), the tablet's `DVI-I-1` (EDID vendor `USC`, serial `0x00000001`) to its right, not primary.
+- Super+P twice ("External only") makes `DVI-I-1` the primary monitor and switches `eDP-1` off. It stays so: the daemon never set or restored the main screen. With `keep_alive = true` (the setup here) the virtual display also stays after the tablet is unplugged, so the only screen that is on can be one nobody can see.
+- Read in the Mutter 46.2 source: Super+P applies a temporary layout (never written to `monitors.xml`); "Join Displays" keeps whichever monitor is primary at that moment.
+- **My mistake while reproducing it (10:38 IST):** I pressed Super+P on the live desktop, on the wrong assumption that nobody was at the laptop, and its screen went off while Harsh was using it. Restored at 10:40:36. Every later layout test is agreed with Harsh first and has a safety timer.
+
+### What changed
+
+- `host/src/desktop/gnome/primary.rs`: plans and applies a temporary layout that gives the built-in panel the main role again, switching it on if it is off (not with the lid closed). Screens are told apart by connector: a UScreen screen has EDID vendor `USC`, its slot is the serial.
+- `host/src/daemon/main_screen.rs`: 3 s after a tablet's display gate closes (unplug, Wi-Fi drop, pause, unpair, a mode without a screen), and when the daemon stops, the main screen moves back if the tablet holds it. A cable wiggled for under 3 s changes nothing.
+- Both service units: `ExecStopPost=-… display reset-primary --if-tablet`, for a crash or kill.
+- `uscreen display reset-primary [--if-tablet]`, a tray item and a settings button, "Make laptop the main screen".
+- The pointer watcher and the app-lock extension no longer take the tablet to be "the monitor that is not primary".
+- `scale.rs`: a monitor that is off no longer makes the whole Mutter state unreadable (it has no current mode; its preferred one is used).
+
+Example: with the tablet as the only screen, `systemctl --user stop uscreen` now ends with the laptop panel on, at 0,0, primary, and the tablet's screen to its right.
+
+Undo: revert 329afd7 (and remove the `ExecStopPost` line from `~/.config/systemd/user/uscreen.service`, then `systemctl --user daemon-reload`).
+
+### Tested so far
+
+- Host tests 279 passed, 0 failed, 4 ignored (11 of the passing ones are new, for the planner and tablet detection); desktop app 13 passed; Android build and unit tests pass; clippy has only the three older warnings.
+- `128_tools/headless.sh`: a private headless Mutter 46 with two virtual monitors accepted both planned layouts (tablet primary; "External only").
+- `uscreen display reset-primary` on the normal live layout: "Nothing to change."
+- The runs on the real tablet are below.
+
+## The first test window, and the kill (22:06 to 22:12 IST)
+
+Harsh agreed to a test window ("Yes, start now", 22:04 IST). What ran:
+
+1. `128_tools/measure.sh` on the live 686a829 build, 22:06 to 22:08 (load 3.9, 18 `claude` processes, an `rclone` sync using about one core). Median of three runs: capture to screen p50 72.8 ms, p95 94.5 ms. This baseline is repeated in the second window.
+2. The new unit file was copied to `~/.config/systemd/user/` and `daemon-reload` run (no restart).
+3. `./build-all.sh` built the APK (`dist/uscreen-vea60003.apk`, stamp ea60003), helper, daemon, menu and desktop app, then at step `[4/4]` **killed this agent session with SIGKILL** at about 22:12. Nothing had been deployed: `~/.local/bin` kept the old build, the running service and the screens were unchanged.
+
+Commits at that point: 9617c52 (test scripts), 96a045f and ea60003 (how `measure.sh` handles the work-queue flag).
+
+**Cause:** `build-all.sh` ran `pkill -f` and `pkill -9 -f` with the desktop app's name. `-f` searches the whole command line of every process, and the session had been started with its task text as an argument, which contains that name. (Duet found this; the kernel log had no out-of-memory kill.)
+
+**Fix (ac61875):** `pkill -x` with the exact process name (15 characters, which fits the kernel's limit). `scripts/rca56_guarded_test.sh` had the same risk for the display helper and `ffmpeg`: now `-x`, and an `ffmpeg` pattern anchored on the program name. `128_tools/killcheck.sh`: the four patterns match stand-in processes and not a decoy whose command line only mentions the names (PASS). Undo: revert ac61875.
+
 ## Done, to do, bugs
 
 **Done**: step 1.
