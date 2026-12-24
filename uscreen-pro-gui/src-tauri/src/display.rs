@@ -61,12 +61,22 @@ pub async fn make_laptop_primary() -> Result<String, String> {
         .output()
         .await
         .map_err(|e| format!("Failed to run uscreen: {e}"))?;
-    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
     if out.status.success() {
-        Ok(text(&out.stdout))
+        Ok(last_line(&out.stdout))
     } else {
-        Err(text(&out.stderr))
+        Err(last_line(&out.stderr))
     }
+}
+
+/// The message a command ends with. The binary also writes log lines to stdout, ahead of it.
+fn last_line(out: &[u8]) -> String {
+    String::from_utf8_lossy(out)
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or_default()
+        .to_string()
 }
 
 #[cfg(test)]
@@ -78,6 +88,17 @@ mod tests {
       [["eDP-1","AUO","0x6db2","0x0"],[["1920x1080@60.000",1920,1080,60.0,1.0,[1.0],{"is-current":{"type":"b","data":true}}]],{}],
       [["DVI-I-1","USC","UScreen","0x00000001"],[["2340x1080@90.000",2340,1080,90.0,2.5,[1.0,2.5],{"is-current":{"type":"b","data":true}}]],{}],
       [["DVI-I-2","USC","UScreen","0x00000002"],[["2560x1600@90.000",2560,1600,90.0,1.748633861541748,[1.0,1.7486],{"is-current":{"type":"b","data":true}}]],{}]],[],{}]}"#;
+
+    /// The button shows the command's message, not the log line printed before it.
+    #[test]
+    fn the_commands_last_line_is_the_message() {
+        let out = b"\x1b[2m2026\x1b[0m INFO main screen moved\nThe laptop's screen is the main screen again.\n\n";
+        assert_eq!(
+            last_line(out),
+            "The laptop's screen is the main screen again."
+        );
+        assert_eq!(last_line(b""), "");
+    }
 
     /// The panel size picks the display; without it the first UScreen display answers; the laptop is never one.
     #[test]
