@@ -51,6 +51,20 @@ Every feature, with where it lives and whether it was run, is in [`docs/features
   <img src="docs/assets/screenshots/tour.gif" alt="A tour of the desktop app (sample data)" width="700">
 </p>
 
+## Measured
+
+UScreen Pro next to the original UScreen 1.2.22, on one laptop (Intel, GNOME 46) and one tablet (Galaxy Tab S9 FE+) over USB at 1472×920, 90 Hz; medians of three runs:
+
+| | Original | UScreen Pro |
+| --- | --- | --- |
+| Frames a second, still screen / window moving | 4.8 / 73 | 66 / 78 |
+| Cursor pictures a second | 59 | 69 |
+| Latency, encode to screen, p50 / p95 | 15.0 / 21.8 ms | 16.7 / 22.1 ms |
+| Tablet app CPU (% of one core) | 80 | 122 |
+| Picture after replugging, still screen | none within 30 s | 3.6 s |
+
+Pro is smoother and comes back faster; it costs more tablet CPU and, at the median, 1.7 ms. Method, the rest of the figures and what they do not show: [Benchmarks](https://harshp2008.github.io/UScreen-Pro/project/benchmarks/).
+
 ## Status
 
 Run on **Ubuntu 24.04, GNOME 46, Wayland** with a Galaxy Tab S9 FE+ and its S Pen, including pen pressure in Krita. **Not verified:** Tailscale and QR pairing. The screenshots are the app's sample data, not a connected tablet.

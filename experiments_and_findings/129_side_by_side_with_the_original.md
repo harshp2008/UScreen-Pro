@@ -5,7 +5,7 @@
 **Build**: UScreen Pro c615540 (1.3.0-alpha.1); the original is the released `uscreen-1.2.22-x86_64-linux.tar.gz` and its `uscreen.apk` from `majmichu1/UScreen` (checksums matched)
 **Verdict**: Pro puts more frames on the tablet (above all on a still screen), moves the cursor more smoothly and shows a picture sooner after a reconnect. It uses about 50% more CPU on the tablet, and its median latency was 1.7 ms higher.
 
-Machine: Main laptop (HP, Intel Core Ultra 7 155H, 22 GB RAM, Intel Arc Graphics, Ubuntu 24.04, GNOME Shell 46.0 on Wayland). Tablet: Samsung Galaxy Tab S9 FE (SM-X616B), USB.
+Machine: Main laptop (HP, Intel Core Ultra 7 155H, 22 GB RAM, Intel Arc Graphics, Ubuntu 24.04, GNOME Shell 46.0 on Wayland). Tablet: Samsung Galaxy Tab S9 FE+ (SM-X616B), USB.
 
 ```text
 $ uname -a

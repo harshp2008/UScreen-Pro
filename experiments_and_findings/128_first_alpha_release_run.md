@@ -5,7 +5,7 @@
 **Build**: ebddb6b plus this record's commits
 **Verdict**: In progress; see "Done, to do, bugs" at the end.
 
-Machine: Main laptop (HP, Intel Core Ultra 7 155H, 22 GB RAM, Intel Arc Graphics, Ubuntu 24.04, GNOME Shell 46.0 on Wayland). Tablet: Samsung Galaxy Tab S9 FE (SM-X616B, 2560x1600, 90 Hz, Android API 36), on USB and Wi-Fi adb.
+Machine: Main laptop (HP, Intel Core Ultra 7 155H, 22 GB RAM, Intel Arc Graphics, Ubuntu 24.04, GNOME Shell 46.0 on Wayland). Tablet: Samsung Galaxy Tab S9 FE+ (SM-X616B, 2560x1600, 90 Hz, Android API 36), on USB and Wi-Fi adb.
 
 ```text
 $ uname -a
