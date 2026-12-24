@@ -15,8 +15,17 @@ out="$results/$label.txt"
 # Harsh's work-queue rule: tell other runs to stay quiet while timing.
 quiet="$HOME/.local/share/work-queue/QUIET"
 mkdir -p "${quiet%/*}"
-trap 'echo 0 >"$quiet"' EXIT
-echo $(($(date +%s) + 10800)) >"$quiet"
+# Replace the flag by copy, keeping the previous value beside it, instead of truncating it in place.
+set_quiet() {
+    local tmp
+    tmp=$(mktemp)
+    echo "$1" >>"$tmp"
+    [ -f "$quiet" ] && cp -f -- "$quiet" "$quiet.bak"
+    cp -f -- "$tmp" "$quiet"
+    rm -f -- "$tmp"
+}
+trap 'set_quiet 0' EXIT
+set_quiet $(($(date +%s) + 10800))
 
 clean() { sed -e 's/\x1b\[[0-9;]*m//g' -e "s/$serial/<tablet>/g" | tr '\r' '\n'; }
 {
