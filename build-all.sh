@@ -96,7 +96,9 @@ echo "==> [3/4] Building UScreen Pro Tauri 2.0 Frontend (npm run tauri build)...
 
 TAURI_SRC="target/release/uscreen-pro-gui"
 if [ -f "$TAURI_SRC" ]; then
-    pkill -f uscreen-pro-gui 2>/dev/null || true
+    # Exact process name only (-x). "-f" searches whole command lines, so it also kills any shell, editor or
+    # agent that merely mentions the name (experiments_and_findings/128).
+    pkill -x uscreen-pro-gui 2>/dev/null || true
     cp --remove-destination "$TAURI_SRC" "$DIST_DIR/uscreen-pro-gui"
     echo "  ✓ Tauri Desktop App copied -> $DIST_DIR/uscreen-pro-gui"
 else
@@ -111,7 +113,7 @@ BIN_DIR="$HOME/.local/bin"
 SHARE_DIR="$HOME/.local/share/uscreen"
 mkdir -p "$BIN_DIR" "$SHARE_DIR"
 
-pkill -9 -f uscreen-pro-gui 2>/dev/null || true
+pkill -9 -x uscreen-pro-gui 2>/dev/null || true
 sleep 0.5
 
 cp --remove-destination "$DIST_DIR/uscreen-pro-gui" "$BIN_DIR/uscreen-pro-gui"
