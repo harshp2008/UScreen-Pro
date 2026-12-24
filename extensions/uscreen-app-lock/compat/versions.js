@@ -12,9 +12,6 @@
 
 /** `tested`: run by the maintainer. `declared`: named in metadata.json but never run. `unloadable`: named but cannot load. */
 export const SHELL_VERSIONS = {
-    42: {status: 'unloadable', note: 'extension.js is an ES module, the format of GNOME 45 and later; this version cannot load it'},
-    43: {status: 'unloadable', note: 'extension.js is an ES module, the format of GNOME 45 and later; this version cannot load it'},
-    44: {status: 'unloadable', note: 'extension.js is an ES module, the format of GNOME 45 and later; this version cannot load it'},
     45: {status: 'declared', note: 'not run by the maintainer'},
     46: {status: 'tested', note: 'Ubuntu 24.04 on Wayland'},
     47: {status: 'declared', note: 'not run by the maintainer'},

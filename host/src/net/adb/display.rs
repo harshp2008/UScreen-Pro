@@ -24,7 +24,7 @@ pub fn parse_max_refresh(dumpsys: &str) -> Option<u32> {
                     .take_while(|c| c.is_ascii_digit() || *c == '.')
                     .collect();
                 if let Ok(v) = num.parse::<f32>() {
-                    if (24.0..=480.0).contains(&v) && best.map_or(true, |b| v > b) {
+                    if (24.0..=480.0).contains(&v) && best.is_none_or(|b| v > b) {
                         best = Some(v);
                     }
                 }

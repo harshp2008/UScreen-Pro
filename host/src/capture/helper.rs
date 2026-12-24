@@ -346,9 +346,11 @@ mod helper_encode_tests {
 
     #[test]
     fn only_vaapi_h264_can_encode_in_the_helper() {
-        let mut cfg = CaptureConfig::default();
-        cfg.helper_path = std::path::PathBuf::from("/nonexistent/evdi_helper");
-        cfg.encoder = "hevc_vaapi".into();
+        let mut cfg = CaptureConfig {
+            helper_path: std::path::PathBuf::from("/nonexistent/evdi_helper"),
+            encoder: "hevc_vaapi".into(),
+            ..CaptureConfig::default()
+        };
         assert!(!helper_encodes(&cfg));
         cfg.encoder = "h264_vaapi".into();
         cfg.ten_bit = true; // ignored for H.264; the missing helper is what says no here

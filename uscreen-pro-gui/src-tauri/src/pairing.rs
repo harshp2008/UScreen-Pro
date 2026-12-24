@@ -607,10 +607,10 @@ fn adbd_listeners(text: &str) -> Vec<u16> {
         if !addr.chars().all(|c| c == '0') {
             continue;
         }
-        if let Ok(p) = u16::from_str_radix(port, 16) {
-            if !ports.contains(&p) {
-                ports.push(p);
-            }
+        if let Ok(p) = u16::from_str_radix(port, 16)
+            && !ports.contains(&p)
+        {
+            ports.push(p);
         }
     }
     ports
