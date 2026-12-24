@@ -1,6 +1,7 @@
 #!/bin/bash
 # Record 128: idle frame rate of the 18 Dec build (the backup copy), then the installed build back.
-# Usage: oldidle.sh TABLET_SERIAL [MIN_LAPTOP_IDLE_SECONDS]
+# Usage: oldidle.sh TABLET_SERIAL [MIN_LAPTOP_IDLE_SECONDS [COMMAND...]]
+# With a COMMAND, runs that instead of the idle sample while the old build is live.
 # The tablet's stream restarts twice. Does nothing unless the laptop has had no input for that long.
 set -u
 serial=$1
@@ -27,4 +28,8 @@ adb -s "$serial" shell am start -n com.uscreen/.MainActivity | head -1
 sleep 45
 journalctl --user -u uscreen-r128-old --since "-15 s" --no-pager -o cat | sed 's/\x1b\[[0-9;]*m//g' |
     grep -E "decode\+render" | tail -1 | cut -c28-200
-"$here/idlefps.sh" "18 Dec build (686a829), quiet attempt" 40 uscreen-r128-old
+if [ $# -gt 2 ]; then
+    "${@:3}" # another measurement, run while the old build is live
+else
+    "$here/idlefps.sh" "18 Dec build (686a829), quiet attempt" 40 uscreen-r128-old
+fi
