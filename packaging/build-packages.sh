@@ -58,9 +58,14 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" usc
 # PKGBUILD in 1.1.0 through 1.2.6 still said 1.1.0 and built the old source
 # (#21).
 A="$(mktemp -d)"
-sed -e "s/^pkgver=.*/pkgver=$ARCHVER/" -e "s/^_tagver=.*/_tagver=$VERSION/" packaging/arch/PKGBUILD > "$A/PKGBUILD"
+COMMIT="$("$D/bin/uscreen" --version | awk '{print $2}')"
+APKSUM="$(sha256sum "dist/uscreen-pro-$VERSION.apk" | cut -d' ' -f1)"
+sed -e "s/^pkgver=.*/pkgver=$ARCHVER/" -e "s/^_tagver=.*/_tagver=$VERSION/" -e "s/^_commit=.*/_commit=$COMMIT/" \
+    -e "s/^_apksum=.*/_apksum=$APKSUM/" packaging/arch/PKGBUILD > "$A/PKGBUILD"
 cp packaging/arch/uscreen.install "$A/"
-grep -qx "pkgver=$ARCHVER" "$A/PKGBUILD" || { echo "!! PKGBUILD has no pkgver line"; exit 1; }
+for want in "pkgver=$ARCHVER" "_commit=$COMMIT" "_apksum=$APKSUM"; do
+  grep -qx "$want" "$A/PKGBUILD" || { echo "!! PKGBUILD has no line $want"; exit 1; }
+done
 tar -C "$A" -czf "dist/uscreen-pro-$VERSION-PKGBUILD.tar.gz" PKGBUILD uscreen.install
 rm -rf "$A"
 

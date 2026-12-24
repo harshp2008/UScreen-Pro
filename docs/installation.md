@@ -5,7 +5,7 @@
 # Installing UScreen for Linux
 
 Two halves: the Linux side (daemon, GUI, tray) and the Android app. They ship
-together in every [release](https://github.com/harshp2008/UScreen-Pro/releases/latest)
+together in every [release](https://github.com/harshp2008/UScreen-Pro/releases)
 and must be updated together — the session token between them needs both.
 
 ## Linux side: pick your file
@@ -15,7 +15,7 @@ and must be updated together — the session token between them needs both.
 | `uscreen-pro_<ver>_amd64.deb` | Debian 12+, Ubuntu 22.04+, Mint, Pop | `sudo apt install ./uscreen-pro_*.deb` — pulls `evdi-dkms`, `ffmpeg` and `adb` |
 | `uscreen-pro-<ver>-1.x86_64.rpm` | openSUSE | `sudo zypper install ./uscreen-pro-*.rpm` |
 | `uscreen-pro-<ver>-1.x86_64.rpm` | Fedora | enable [RPM Fusion](https://rpmfusion.org/Configuration) first (stock Fedora has no `ffmpeg`), then `sudo dnf install --allowerasing ./uscreen-pro-*.rpm`, then build the evdi module from [DisplayLink/evdi](https://github.com/DisplayLink/evdi) — it is not packaged for Fedora |
-| `uscreen-pro-<ver>-PKGBUILD.tar.gz` | Arch, Manjaro, EndeavourOS, CachyOS | extract, `makepkg -si` — pulls `evdi-dkms` from the AUR |
+| `uscreen-pro-<ver>-PKGBUILD.tar.gz` | Arch, Manjaro, EndeavourOS, CachyOS | install `evdi-dkms` from the AUR first, then extract and `makepkg -si` |
 | `uscreen-pro-<ver>-linux-x86_64.tar.gz` | anything else, or Bazzite/Nobara | extract, `./scripts/install.sh` |
 
 Only Ubuntu 24.04 has been run with a tablet. The capture helper with its own video encoder (less lag) is used

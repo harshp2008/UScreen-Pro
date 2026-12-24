@@ -145,7 +145,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [127](/UScreen-Pro/experiments/127-alpha-prep-batch-1-app-id-update-check-links-and-old-site-files/) | Alpha prep, batch 1 (app ID, update check, links and old site files) | The tablet app now has its own ID (com.harshp2008.uscreenpro), the update check can see alpha releases, and the last links to the original project's issues and old site ... |
 | [128](/UScreen-Pro/experiments/128-getting-uscreen-pro-ready-for-its-first-public-release-1-3-0-alpha-1/) | Getting UScreen Pro ready for its first public release, 1.3.0-alpha.1 | In progress; see "Done, to do, bugs" at the end. |
 | [129](/UScreen-Pro/experiments/129-uscreen-pro-next-to-the-original-uscreen-1-2-22-on-the-same-laptop-and/) | UScreen Pro next to the original UScreen 1.2.22, on the same laptop and tablet | Pro puts more frames on the tablet (above all on a still screen), moves the cursor more smoothly and shows a picture sooner after a reconnect. |
-| [130](/UScreen-Pro/experiments/130-building-and-checking-the-1-3-0-alpha-1-release-files-and-whether-the/) | Building and checking the 1.3.0-alpha.1 release files, and whether the branch is safe... | The release files build, install and run as far as they were tested. |
+| [130](/UScreen-Pro/experiments/130-building-and-checking-the-1-3-0-alpha-1-release-files-and-whether-the/) | Building and checking the 1.3.0-alpha.1 release files, and whether the branch is safe... | PASS. 1.3.0-alpha.1 is published as a prerelease; the published .deb downloads and installs on a clean Ubuntu 24.04. |
 
 ## Sources
 

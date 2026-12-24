@@ -15,13 +15,22 @@ conflicts=('uscreen')
 replaces=('uscreen')
 makedepends=('cargo' 'gcc' 'pkgconf' 'libdrm' 'nodejs' 'npm')
 install=uscreen.install
+# The tablet app comes from the release itself: the daemon installs it on the tablet. _commit is the commit the
+# release was built from, which the daemon and the app compare; the tag's source archive has no git to read it
+# from. Both _commit and _apksum are filled in by packaging/build-packages.sh.
+_commit=
+_apksum=SKIP
+_apk="uscreen-pro-$_tagver.apk"
 _evdi=v1.15.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/harshp2008/UScreen-Pro/archive/refs/tags/v$_tagver.tar.gz"
-        "evdi-$_evdi.tar.gz::https://github.com/DisplayLink/evdi/archive/refs/tags/$_evdi.tar.gz")
-sha256sums=('SKIP' 'SKIP')
+        "evdi-$_evdi.tar.gz::https://github.com/DisplayLink/evdi/archive/refs/tags/$_evdi.tar.gz"
+        "$_apk::https://github.com/harshp2008/UScreen-Pro/releases/download/v$_tagver/$_apk")
+noextract=("$_apk")
+sha256sums=('SKIP' 'SKIP' "$_apksum")
 
 build() {
   cd "UScreen-Pro-$_tagver"
+  export GIT_VERSION_STRING="$_commit" USCREEN_APK="$srcdir/$_apk"
   cargo build --release --locked --manifest-path host/Cargo.toml
   cargo build --release --locked --manifest-path menu/Cargo.toml
   (cd uscreen-pro-gui && npm ci && npm run tauri build -- --no-bundle)
@@ -35,6 +44,7 @@ build() {
 
 package() {
   cd "UScreen-Pro-$_tagver"
+  install -Dm644 "$srcdir/$_apk"            "$pkgdir/usr/share/uscreen/app-debug.apk"
   install -Dm755 target/release/uscreen     "$pkgdir/usr/bin/uscreen"
   install -Dm755 target/release/uscreen-menu "$pkgdir/usr/bin/uscreen-menu"
   install -Dm755 target/release/uscreen-pro-gui "$pkgdir/usr/bin/uscreen-pro-gui"

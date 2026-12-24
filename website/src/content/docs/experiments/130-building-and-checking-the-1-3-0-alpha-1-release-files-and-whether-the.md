@@ -5,17 +5,17 @@ sidebar:
   label: "130 Building and checking the 1.3.0-alpha.1 release files, a"
 ---
 
-**Date**: 2026-12-25, 03:00 to 04:15 IST
+**Date**: 2026-12-25, 03:00 to 04:45 IST
 **Branch**: `alpha/batch2`
 **Build**: release files built from a1b913c plus the changes committed as 4f659cb; the tablet test from 9d86f61
-**Verdict**: The release files build, install and run as far as they were tested. Safe to merge. Publishing comes after this record; its outcome is on the release page.
+**Verdict**: PASS. 1.3.0-alpha.1 is published as a prerelease; the published `.deb` downloads and installs on a clean Ubuntu 24.04.
 
 | Field | Value |
 | :-- | :-- |
 | **ID** | 130 |
 | **Date** | 2026-12-25 (as written in the file) |
-| **Build** | `a1b913c`, `4f659cb`, `9d86f61` (as written in the file) |
-| **Verdict** | The release files build, install and run as far as they were tested. |
+| **Build** | `a1b913c`, `4f659cb`, `9d86f61`, `8f63253` (as written in the file) |
+| **Verdict** | PASS. 1.3.0-alpha.1 is published as a prerelease; the published .deb downloads and installs on a clean Ubuntu 24.04. |
 | **Raw results** | not recorded |
 
 ## What was tested
@@ -56,9 +56,20 @@ Undo: revert 4f659cb.
 | `.deb` | Ubuntu 22.04, Debian 12 | the same, with the portable helper |
 | `.rpm` | Fedora 41 with RPM Fusion | installs, all libraries found, portable helper |
 | tarball | Ubuntu 24.04, `scripts/install.sh` | takes the helper with the encoder; the portable one when `libavcodec` is taken away |
-| `PKGBUILD` | | **not built**: it downloads the release tag, which did not exist yet |
+| `PKGBUILD` | Arch (FFmpeg 9.1), after the tag existed | builds, installs, stamp `8f63253`, APK identical to the release's, removes cleanly |
 
 The installer's own tests: 60 passed, 0 failed.
+
+### The Arch package was broken, found before publishing
+
+The recipe downloads the release tag, so it could not be built until the tag existed. Read then, it had two faults:
+
+- it installed **no tablet app**, so the daemon would have had nothing to put on the tablet;
+- the tag's source archive has no git, so it would have stamped itself `1.3.0-alpha.1` while the released app carries `8f63253`. The two compare these stamps, and the tablet would have shown a version mismatch.
+
+Fix: the recipe downloads the release's APK (checksum pinned), installs it at `/usr/share/uscreen/app-debug.apk`, and builds with `_commit` as its stamp; `packaging/build-packages.sh` fills in both. For the container test the APK was put next to the recipe, because a draft release cannot be downloaded from.
+
+The `PKGBUILD.tar.gz` on the 1.3.0-alpha.1 release therefore comes from the commit after the tag; the tag did not move and the other five files are built from it. Undo: revert that commit and upload the old archive.
 
 ### The release app on the tablet
 
@@ -87,6 +98,21 @@ Seen once: with a `scrcpy` virtual screen open on the tablet and focused, `am st
 
 The merge is a squash (the repository requires a linear history), so it is undone with `git revert <the squash commit>`.
 
+### Publishing
+
+| Step | Result |
+| :--- | :--- |
+| Pull request #12, all checks green (the docs check failed once: two `<...>` placeholders in doc comments were read as HTML; fixed) | squash-merged as 8f63253 |
+| Tag `v1.3.0-alpha.1` on 8f63253 | the "Protect release tags" rule was switched off for the one push, as `docs/development.md` says, and is active again |
+| `DRAFT=1 scripts/publish-release.sh`, all five files and `SHA256SUMS` downloaded back | checksums OK, stamp `8f63253`, APK signed `CN=UScreen Pro` |
+| Published as a prerelease; every file fetched without signing in | PASS |
+| Published `.deb` downloaded and installed in a clean `ubuntu:24.04` container | PASS |
+| Published `PKGBUILD` in a clean `archlinux` container, sources fetched from their real addresses | PASS (APK checksum) |
+
+To withdraw the release: `gh release edit v1.3.0-alpha.1 --draft=true`. To undo the merge: `git revert 8f63253`.
+
+Also corrected afterwards: `docs/installation.md` said `makepkg -si` fetches `evdi-dkms` from the AUR (it cannot), and linked to `releases/latest`, which skips prereleases.
+
 ### Found, not changed
 
 - The `.rpm` and the Arch package have not been run with a tablet.
@@ -94,9 +120,9 @@ The merge is a squash (the repository requires a linear history), so it is undon
 
 ### Done, to do, bugs
 
-**Done**: steps 1 to 5, and the release files of step 6.
+**Done**: steps 1 to 6.
 
-**To do**: push, pull request, merge, tag, publish, check the published `.deb`.
+**To do**: nothing for this release. Next: the items under "Not verified" and the open bugs.
 
 **Open bugs**: the tablet stays on the software decoder after a fallback; the daemon keeps trying `adb connect` to an unreachable Wi-Fi address; the desktop stalled twice when one daemon replaced another (record 129); after a safety trip and a restart the tablet has no picture until `uscreen reset-guard`.
 
@@ -112,7 +138,7 @@ not recorded as a separate section; see What was tested.
 
 ## Not verified
 
-- Any computer but this one with a tablet; openSUSE; the Arch package.
+- Any computer but this one with a tablet; openSUSE; the Arch package with a tablet.
 - That the signing key survives a reinstall of this laptop (it is a file; back it up).
 
 ## Sources
