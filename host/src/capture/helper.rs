@@ -94,14 +94,10 @@ impl CaptureManager {
         }
 
         if self.config.max_performance_mode {
-            let profile = tokio::time::timeout(
-                std::time::Duration::from_millis(500),
-                Command::new("powerprofilesctl").arg("get").output(),
-            )
-            .await;
-            match profile {
-                Ok(Ok(output)) if output.status.success() => {
-                    let current = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let mut query = Command::new("powerprofilesctl");
+            query.arg("get");
+            match command_word(query, POWER_PROFILE_TIMEOUT).await {
+                Some(current) => {
                     info!("Checked power profile: '{}'", current);
                     if current == "performance" {
                         info!("Max Performance Mode active (performance profile detected): appending --max-performance to evdi_helper arguments");
@@ -110,8 +106,10 @@ impl CaptureManager {
                         info!("Max Performance Mode configured, but power profile is '{}' (not 'performance') - running standard pacing", current);
                     }
                 }
-                _ => {
-                    warn!("Failed or timed out querying powerprofilesctl");
+                None => {
+                    warn!(
+                        "Failed or timed out querying powerprofilesctl - running standard pacing"
+                    );
                 }
             }
         }
@@ -338,6 +336,49 @@ fn helper_has_encoder(path: &std::path::Path) -> bool {
     std::fs::read(path)
         .map(|b| b.windows(MARK.len()).any(|w| w == MARK))
         .unwrap_or(false)
+}
+
+/// How long `powerprofilesctl` may take before Max Performance is given up for this helper. It is a Python script:
+/// about 0.1 s on an idle laptop, several times that when the laptop is busy. With the earlier 500 ms a busy moment
+/// switched Max Performance off until the helper's next start, and a still screen dropped to about 30 frames a
+/// second (record 128).
+const POWER_PROFILE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// What `query` prints, trimmed, or `None` when it fails or has not finished within `limit` (it is then killed).
+async fn command_word(mut query: Command, limit: std::time::Duration) -> Option<String> {
+    query.kill_on_drop(true);
+    let output = tokio::time::timeout(limit, query.output())
+        .await
+        .ok()?
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+#[cfg(test)]
+mod power_profile_tests {
+    use super::*;
+
+    /// A stand-in for `powerprofilesctl get` on a busy laptop.
+    fn slow(seconds: &str) -> Command {
+        let mut query = Command::new("sh");
+        query.args(["-c", &format!("sleep {seconds}; echo performance")]);
+        query
+    }
+
+    #[tokio::test]
+    async fn an_answer_slower_than_the_old_half_second_still_counts() {
+        let answer = command_word(slow("0.8"), POWER_PROFILE_TIMEOUT).await;
+        assert_eq!(answer.as_deref(), Some("performance"));
+    }
+
+    #[tokio::test]
+    async fn no_answer_in_time_is_none() {
+        let limit = std::time::Duration::from_millis(100);
+        assert_eq!(command_word(slow("2"), limit).await, None);
+    }
 }
 
 #[cfg(test)]
