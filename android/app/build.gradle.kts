@@ -50,16 +50,22 @@ val gitVersionString = envVersion ?: if (isDirty) {
     gitHash
 }
 
+// The release this app belongs to. versionName adds the commit, which the daemon compares with its own build
+// to decide whether the tablet needs the app again (host/src/net/installer.rs).
+val releaseVersion = "1.3.0-alpha.1"
+
 android {
     namespace = "com.uscreen"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.uscreen"
+        // Its own ID, not the original UScreen's "com.uscreen", so both apps can be installed side by side. The
+        // Kotlin namespace above stays com.uscreen; the host and the desktop app name components in full.
+        applicationId = "com.harshp2008.uscreenpro"
         minSdk = 27
         targetSdk = 34
-        versionCode = 22
-        versionName = gitVersionString
+        versionCode = 23
+        versionName = "$releaseVersion+$gitVersionString"
         buildConfigField("String", "GIT_VERSION_STRING", "\"$gitVersionString\"")
     }
 

@@ -24,6 +24,10 @@ pub struct GuardRecord {
     pub since_unix: u64,
     #[serde(default)]
     pub strikes: u32,
+    /// Unix time the virtual display was last removed (0 = never), so a restarted daemon keeps
+    /// the re-plug gap of record 115.
+    #[serde(default)]
+    pub down_unix: u64,
 }
 
 /// Outcome of [`evaluate`]: start normally, or stay in safe mode (no virtual display).

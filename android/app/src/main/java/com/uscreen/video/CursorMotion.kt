@@ -33,6 +33,16 @@ import kotlin.math.hypot
  * - With no move for [stopNs] plus the wait plus [EASE_NS], the pointer has stopped: [at] gives
  *   the newest move exactly and says the pointer is still.
  *
+ * Catch-up mode (record 116): when the computer itself reports the pointer unevenly (GNOME under
+ * load, for example with Chrome on the tablet screen, sends moves 40 to 160 ms apart), guessing
+ * past the newest move overshoots and then eases back, which looks like the pointer wiggling
+ * against the mouse. So when [gapQ90Ns], the 90th percentile of recent gaps between moves on the
+ * computer's clock, is over [irregularGapNs], the pointer makes no guesses at all: it waits long
+ * enough ([leadNs] plus that gap plus the usual lateness, at most [maxCatchUpNs]) that the moves
+ * around the drawn moment have both arrived, and a gap no longer than twice that one does not
+ * count as the pointer stopping. It costs that wait in delay, which then roughly matches the delay
+ * of the picture. When the gaps get even again, the normal mode comes back by itself.
+ *
  * Moves without a computer time (an older computer side) use their arrival time and no wait.
  * Positions are host pixels; times are System.nanoTime(). Not thread safe: the caller locks.
  */
@@ -43,6 +53,8 @@ class CursorMotion(
     private val jumpPx: Double = 300.0,
     private val maxLeadPx: Double = 128.0,
     private val maxDelayNs: Long = 40_000_000L,
+    private val irregularGapNs: Long = 30_000_000L,
+    private val maxCatchUpNs: Long = 120_000_000L,
 ) {
     private class Sample(val t: Long, val x: Int, val y: Int)
 
@@ -55,6 +67,30 @@ class CursorMotion(
     private var offsetCount = 0
     private var offsetNext = 0
     private var hostTimes = false
+    private val gaps = LongArray(GAP_WINDOW)
+    private val gapsSorted = LongArray(GAP_WINDOW)
+    private var gapCount = 0
+    private var gapNext = 0
+
+    /** 90th percentile of recent gaps between moves on the computer's clock, in ns (pauses left out). */
+    var gapQ90Ns = 0L
+        private set
+
+    /** True while the computer reports the pointer unevenly: no guessing past the newest move. */
+    val catchUp: Boolean
+        get() = hostTimes && gapQ90Ns > irregularGapNs
+
+    /** How long a gap between moves may be before the pointer counts as stopped. */
+    private val stopAfterNs: Long
+        get() = if (catchUp) maxOf(stopNs, minOf(2 * gapQ90Ns, PAUSE_NS)) else stopNs
+
+    /** How long the drawn pointer waits behind the computer's, in ns. */
+    private val waitNs: Long
+        get() = when {
+            !hostTimes -> 0L
+            catchUp -> (leadNs + gapQ90Ns + delayNs).coerceAtMost(maxCatchUpNs)
+            else -> delayNs
+        }
 
     /** How long the pointer waits for late moves, in ns (0 until moves carry computer times). */
     var delayNs = 0L
@@ -89,7 +125,15 @@ class CursorMotion(
             arrival
         }
         val last = samples.lastOrNull()
-        if (last != null && (t <= last.t || t - last.t > stopNs + delayNs ||
+        if (hostNs >= 0 && last != null && t > last.t && t - last.t < PAUSE_NS) {
+            gaps[gapNext] = t - last.t
+            if (gapCount < GAP_WINDOW) gapCount++
+            gapNext = (gapNext + 1) % GAP_WINDOW
+            for (i in 0 until gapCount) gapsSorted[i] = gaps[i]
+            java.util.Arrays.sort(gapsSorted, 0, gapCount)
+            gapQ90Ns = gapsSorted[((gapCount - 1) * DELAY_QUANTILE).toInt()]
+        }
+        if (last != null && (t <= last.t || t - last.t > stopAfterNs + waitNs ||
                 hypot((x - last.x).toDouble(), (y - last.y).toDouble()) > jumpPx)) {
             samples.clear()
         }
@@ -101,8 +145,9 @@ class CursorMotion(
     /** Where to draw the pointer for the refresh that starts at [frameNs]. Null before any move. */
     fun at(frameNs: Long): Frame? {
         val last = samples.lastOrNull() ?: return null
-        val wait = if (hostTimes) delayNs else 0L
-        val still = frameNs - lastArrival > stopNs + wait + EASE_NS
+        val wait = waitNs
+        val stop = stopAfterNs
+        val still = frameNs - lastArrival > stop + wait + EASE_NS
         if (still || samples.size < 2) return Frame(last.x, last.y, !still)
         val target = frameNs + leadNs - wait
         val first = samples.first()
@@ -120,7 +165,9 @@ class CursorMotion(
                 true,
             )
         }
-        // Past the newest move: carry on at the pointer's speed, a little.
+        // Past the newest move. In catch-up mode, no guess: stay on the newest move.
+        if (catchUp) return Frame(last.x, last.y, true)
+        // Otherwise carry on at the pointer's speed, a little.
         val from = samples[maxOf(0, samples.size - SPEED_SAMPLES)]
         val span = (last.t - from.t).toDouble()
         if (span <= 0) return Frame(last.x, last.y, true)
@@ -130,8 +177,8 @@ class CursorMotion(
         // When no move has come for longer than the usual gap the pointer has probably stopped:
         // ease the guess back to the newest move over [EASE_NS], rather than jumping back.
         val since = frameNs - lastArrival
-        val ease = if (since <= stopNs + wait) 1.0
-            else ((stopNs + wait + EASE_NS - since).toDouble() / EASE_NS).coerceIn(0.0, 1.0)
+        val ease = if (since <= stop + wait) 1.0
+            else ((stop + wait + EASE_NS - since).toDouble() / EASE_NS).coerceIn(0.0, 1.0)
         var dx = vx * ahead * ease
         var dy = vy * ahead * ease
         val len = hypot(dx, dy)
@@ -149,6 +196,9 @@ class CursorMotion(
         offsetNext = 0
         delayNs = 0L
         hostTimes = false
+        gapCount = 0
+        gapNext = 0
+        gapQ90Ns = 0L
     }
 
     companion object {
@@ -162,5 +212,9 @@ class CursorMotion(
         const val DELAY_QUANTILE = 0.9
         /** How long a guess past the newest move takes to ease back to it once moves stop. */
         const val EASE_NS = 30_000_000L
+        /** Gaps between moves looked back over for catch-up mode: about a second of motion. */
+        const val GAP_WINDOW = 60
+        /** A gap at least this long is a pause in the hand's motion, not an uneven report. */
+        const val PAUSE_NS = 250_000_000L
     }
 }

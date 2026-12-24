@@ -17,13 +17,8 @@ pub async fn resolve_hw_id(serial: &str, cache: &mut HashMap<String, String>) ->
     if let Some(cached) = cache.get(serial) {
         return cached.clone();
     }
-    let file_cfg = config::FileConfig::load();
-    for (k, v) in &file_cfg.tablets {
-        if v.wifi_address.as_deref() == Some(serial) {
-            cache.insert(serial.to_string(), k.clone());
-            return k.clone();
-        }
-    }
+    // Record 111: ask the device first. If the router hands an old device's address to another
+    // device, the saved address would name the wrong one; ro.serialno does not.
     if let Ok(Ok(output)) = tokio::time::timeout(
         Duration::from_millis(800),
         Command::new("adb")
@@ -36,6 +31,13 @@ pub async fn resolve_hw_id(serial: &str, cache: &mut HashMap<String, String>) ->
         if !hw.is_empty() && hw != "unknown" {
             cache.insert(serial.to_string(), hw.clone());
             return hw;
+        }
+    }
+    let file_cfg = config::FileConfig::load();
+    for (k, v) in &file_cfg.tablets {
+        if v.wifi_address.as_deref() == Some(serial) {
+            cache.insert(serial.to_string(), k.clone());
+            return k.clone();
         }
     }
     serial.to_string()

@@ -94,14 +94,10 @@ impl CaptureManager {
         }
 
         if self.config.max_performance_mode {
-            let profile = tokio::time::timeout(
-                std::time::Duration::from_millis(500),
-                Command::new("powerprofilesctl").arg("get").output(),
-            )
-            .await;
-            match profile {
-                Ok(Ok(output)) if output.status.success() => {
-                    let current = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let mut query = Command::new("powerprofilesctl");
+            query.arg("get");
+            match command_word(query, POWER_PROFILE_TIMEOUT).await {
+                Some(current) => {
                     info!("Checked power profile: '{}'", current);
                     if current == "performance" {
                         info!("Max Performance Mode active (performance profile detected): appending --max-performance to evdi_helper arguments");
@@ -110,19 +106,38 @@ impl CaptureManager {
                         info!("Max Performance Mode configured, but power profile is '{}' (not 'performance') - running standard pacing", current);
                     }
                 }
-                _ => {
-                    warn!("Failed or timed out querying powerprofilesctl");
+                None => {
+                    warn!(
+                        "Failed or timed out querying powerprofilesctl - running standard pacing"
+                    );
                 }
             }
         }
 
         // Mouse cursor mode, read fresh so a GUI change applies at the next respawn.
-        // Default: composited cursor + the boundary-nudge window. Compatibility
-        // mode: composited cursor only (USCREEN_CURSOR_EVENTS=0, no nudge).
+        // Compatibility mode: composited cursor only (USCREEN_CURSOR_EVENTS=0, no nudge).
+        // Otherwise (record 112): when GNOME draws the pointer on its normal hardware cursor
+        // plane, the tablet draws the pointer itself (USCREEN_CURSOR_EVENTS=1). That is the
+        // mode Harsh tested as "like a native display" (record 107, zc1), but until now it was
+        // only ever switched on by hand for test runs, so the installed service fell back to a
+        // cursor burned into the picture, which leaves a copy of the arrow behind when the
+        // pointer leaves the tablet (the compositor repaints nothing on a still output).
+        // An explicit USCREEN_CURSOR_EVENTS in the daemon's environment still wins.
         if crate::config::FileConfig::load().software_cursor {
             cmd.env("USCREEN_CURSOR_EVENTS", "0")
                 .env("USCREEN_BOUNDARY_NUDGE", "0");
             info!("Software mouse cursor (compatibility) mode: boundary nudge disabled");
+        } else if std::env::var_os("USCREEN_CURSOR_EVENTS").is_none() {
+            match compositor_uses_hw_cursor() {
+                Some(true) => {
+                    cmd.env("USCREEN_CURSOR_EVENTS", "1");
+                    info!("Mouse cursor: drawn by the tablet (the compositor uses a hardware cursor, record 112)");
+                }
+                Some(false) => info!(
+                    "Mouse cursor: in the picture (the compositor is forced to software cursors)"
+                ),
+                None => info!("Mouse cursor: in the picture (no GNOME Shell found to ask)"),
+            }
         }
 
         cmd.stdout(Stdio::piped())
@@ -276,11 +291,94 @@ pub(super) fn helper_encodes(cfg: &CaptureConfig) -> bool {
     }
 }
 
+/// Whether this user's GNOME Shell draws the pointer on a hardware cursor plane (record 112).
+/// `Some(false)` when its environment carries `MUTTER_DEBUG_DISABLE_HW_CURSORS` (set and not "0"),
+/// which forces software cursors so the pointer is painted into every output's picture;
+/// `None` when no GNOME Shell of ours is running (another desktop: keep the old default).
+// PLATFORM(gnome): reads gnome-shell's environment from /proc
+fn compositor_uses_hw_cursor() -> Option<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let uid = unsafe { libc::getuid() };
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let dir = entry.path();
+        match std::fs::metadata(&dir) {
+            Ok(m) if m.uid() == uid => {}
+            _ => continue,
+        }
+        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        if comm.trim() != "gnome-shell" {
+            continue;
+        }
+        if let Ok(env) = std::fs::read(dir.join("environ")) {
+            return Some(!environ_forces_sw_cursor(&env));
+        }
+    }
+    None
+}
+
+/// True when a NUL-separated environment block sets `MUTTER_DEBUG_DISABLE_HW_CURSORS` to a
+/// value other than empty or "0" (mutter's own test: the variable is read as a boolean flag).
+fn environ_forces_sw_cursor(env: &[u8]) -> bool {
+    const KEY: &[u8] = b"MUTTER_DEBUG_DISABLE_HW_CURSORS=";
+    env.split(|&b| b == 0).any(|kv| {
+        kv.strip_prefix(KEY)
+            .map(|v| !v.is_empty() && v != b"0")
+            .unwrap_or(false)
+    })
+}
+
 fn helper_has_encoder(path: &std::path::Path) -> bool {
     const MARK: &[u8] = b"USCREEN_CAPS=helper-encode-v1";
     std::fs::read(path)
         .map(|b| b.windows(MARK.len()).any(|w| w == MARK))
         .unwrap_or(false)
+}
+
+/// How long `powerprofilesctl` may take before Max Performance is given up for this helper. It is a Python script:
+/// about 0.1 s on an idle laptop, several times that when the laptop is busy. With the earlier 500 ms a busy moment
+/// switched Max Performance off until the helper's next start, and a still screen dropped to about 30 frames a
+/// second (record 128).
+const POWER_PROFILE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// What `query` prints, trimmed, or `None` when it fails or has not finished within `limit` (it is then killed).
+async fn command_word(mut query: Command, limit: std::time::Duration) -> Option<String> {
+    query.kill_on_drop(true);
+    let output = tokio::time::timeout(limit, query.output())
+        .await
+        .ok()?
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+#[cfg(test)]
+mod power_profile_tests {
+    use super::*;
+
+    /// A stand-in for `powerprofilesctl get` on a busy laptop.
+    fn slow(seconds: &str) -> Command {
+        let mut query = Command::new("sh");
+        query.args(["-c", &format!("sleep {seconds}; echo performance")]);
+        query
+    }
+
+    #[tokio::test]
+    async fn an_answer_slower_than_the_old_half_second_still_counts() {
+        let answer = command_word(slow("0.8"), POWER_PROFILE_TIMEOUT).await;
+        assert_eq!(answer.as_deref(), Some("performance"));
+    }
+
+    #[tokio::test]
+    async fn no_answer_in_time_is_none() {
+        let limit = std::time::Duration::from_millis(100);
+        assert_eq!(command_word(slow("2"), limit).await, None);
+    }
 }
 
 #[cfg(test)]
@@ -289,13 +387,33 @@ mod helper_encode_tests {
 
     #[test]
     fn only_vaapi_h264_can_encode_in_the_helper() {
-        let mut cfg = CaptureConfig::default();
-        cfg.helper_path = std::path::PathBuf::from("/nonexistent/evdi_helper");
-        cfg.encoder = "hevc_vaapi".into();
+        let mut cfg = CaptureConfig {
+            helper_path: std::path::PathBuf::from("/nonexistent/evdi_helper"),
+            encoder: "hevc_vaapi".into(),
+            ..CaptureConfig::default()
+        };
         assert!(!helper_encodes(&cfg));
         cfg.encoder = "h264_vaapi".into();
         cfg.ten_bit = true; // ignored for H.264; the missing helper is what says no here
         assert!(!helper_encodes(&cfg));
+    }
+
+    #[test]
+    fn software_cursor_flag_is_read_from_the_environment_block() {
+        assert!(environ_forces_sw_cursor(
+            b"HOME=/home/x\0MUTTER_DEBUG_DISABLE_HW_CURSORS=1\0LANG=C\0"
+        ));
+        assert!(!environ_forces_sw_cursor(b"HOME=/home/x\0LANG=C\0"));
+        assert!(!environ_forces_sw_cursor(
+            b"MUTTER_DEBUG_DISABLE_HW_CURSORS=0\0"
+        ));
+        assert!(!environ_forces_sw_cursor(
+            b"MUTTER_DEBUG_DISABLE_HW_CURSORS=\0"
+        ));
+        // A longer name that only starts the same way is not the flag.
+        assert!(!environ_forces_sw_cursor(
+            b"XMUTTER_DEBUG_DISABLE_HW_CURSORS=1\0"
+        ));
     }
 
     #[test]

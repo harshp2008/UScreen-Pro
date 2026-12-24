@@ -1,0 +1,27 @@
+== 18 Dec build (686a829), busy, 2026-12-24 22:50:28
+helper: nice 5, 60 fps asked, mode 1472x920@60
+frames encoded/s: 55.4
+frames shown by the tablet/s: 55.4
+new desktop pictures grabbed/s: 10.8
+cpu: load 9.07 8.85 8.44, all cores busy 34%
+helper cpu: 20% of one core; daemon: 3%
+gpu: busy 99% (not in RC6), median clock 400 MHz
+power profile: performance; busiest: rustc 342% (nice 10), java 54.2% (nice 10), java 27.5% (nice 10), chrome 20.7% (nice 0), 
+== new build (45bf02d), hardware decoder, busy, 2026-12-24 22:53:15
+helper: nice 5, 60 fps asked, mode 1472x920@60
+frames encoded/s: 49.2
+frames shown by the tablet/s: 49.4
+new desktop pictures grabbed/s: 29.4
+cpu: load 3.38 6.83 7.76, all cores busy 9%
+helper cpu: 12% of one core; daemon: 1%
+gpu: busy 82% (not in RC6), median clock 550 MHz
+power profile: performance; busiest: gateway.test 49.0% (nice 10), java 48.6% (nice 10), java 24.6% (nice 10), chrome 20.6% (nice 0), 
+== 18 Dec build (686a829), hardware decoder, 2026-12-24 22:56:43
+helper: nice 5, 60 fps asked, mode 1472x920@60
+frames encoded/s: 48.0
+frames shown by the tablet/s: 48.4
+new desktop pictures grabbed/s: 29.5
+cpu: load 6.37 6.58 7.46, all cores busy 13%
+helper cpu: 13% of one core; daemon: 2%
+gpu: busy 90% (not in RC6), median clock 450 MHz
+power profile: performance; busiest: gateway.test 45.5% (nice 10), java 43.1% (nice 10), java 21.7% (nice 10), chrome 20.4% (nice 0), 

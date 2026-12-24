@@ -1,4 +1,5 @@
-//! What the desktop says about the virtual displays, for the Interface size setting.
+//! What the desktop says about the virtual displays, for the Interface size setting, and the "Make laptop the main
+//! screen" action.
 
 /// The scale GNOME would pick on its own for a UScreen virtual display, in percent, so "Custom" can start where "Automatic" already is
 /// and picking it changes nothing on screen. [width] and [height] (a device's panel size, if known) pick the display with that mode;
@@ -49,6 +50,35 @@ pub async fn display_auto_percent(width: Option<u32>, height: Option<u32>) -> Op
     auto_percent_from(&String::from_utf8_lossy(&out.stdout), width, height)
 }
 
+// PLATFORM(gnome): the daemon binary does this through Mutter; it prints a line and does nothing on other desktops
+/// Tauri command: make the laptop's own screen the main screen (top bar and dock) again, switching it on if Super+P
+/// turned it off. Runs `uscreen display reset-primary`, which also works while the daemon is stopped.
+#[tauri::command]
+pub async fn make_laptop_primary() -> Result<String, String> {
+    let bin = crate::daemon::daemon_binary().ok_or("uscreen daemon binary not found")?;
+    let out = tokio::process::Command::new(bin)
+        .args(["display", "reset-primary"])
+        .output()
+        .await
+        .map_err(|e| format!("Failed to run uscreen: {e}"))?;
+    if out.status.success() {
+        Ok(last_line(&out.stdout))
+    } else {
+        Err(last_line(&out.stderr))
+    }
+}
+
+/// The message a command ends with. The binary also writes log lines to stdout, ahead of it.
+fn last_line(out: &[u8]) -> String {
+    String::from_utf8_lossy(out)
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or_default()
+        .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,6 +88,17 @@ mod tests {
       [["eDP-1","AUO","0x6db2","0x0"],[["1920x1080@60.000",1920,1080,60.0,1.0,[1.0],{"is-current":{"type":"b","data":true}}]],{}],
       [["DVI-I-1","USC","UScreen","0x00000001"],[["2340x1080@90.000",2340,1080,90.0,2.5,[1.0,2.5],{"is-current":{"type":"b","data":true}}]],{}],
       [["DVI-I-2","USC","UScreen","0x00000002"],[["2560x1600@90.000",2560,1600,90.0,1.748633861541748,[1.0,1.7486],{"is-current":{"type":"b","data":true}}]],{}]],[],{}]}"#;
+
+    /// The button shows the command's message, not the log line printed before it.
+    #[test]
+    fn the_commands_last_line_is_the_message() {
+        let out = b"\x1b[2m2026\x1b[0m INFO main screen moved\nThe laptop's screen is the main screen again.\n\n";
+        assert_eq!(
+            last_line(out),
+            "The laptop's screen is the main screen again."
+        );
+        assert_eq!(last_line(b""), "");
+    }
 
     /// The panel size picks the display; without it the first UScreen display answers; the laptop is never one.
     #[test]

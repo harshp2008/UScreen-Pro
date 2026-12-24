@@ -76,10 +76,16 @@ fun SettingsSheet(
     touchOnLockScreenSupported: Boolean = true,
     preferredTransport: Int = Prefs.TRANSPORT_AUTO,
     onPreferredTransportChange: (Int) -> Unit = {},
+    linkChangeStyle: Int = Prefs.LINK_CHANGE_NOTICE,
+    onLinkChangeStyleChange: (Int) -> Unit = {},
     onOpenPairingGuide: () -> Unit = {},
     onExitApp: () -> Unit = {},
+    onDisconnect: () -> Unit = {},
+    onSharpenChange: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    var sharpenUpscale by remember { mutableStateOf(prefs?.sharpenUpscale ?: true) }
+    var autoConnect by remember { mutableStateOf(prefs?.autoConnect ?: true) }
     var bitrateMbps by remember {
         mutableStateOf((prefs?.bitrateKbps ?: Prefs.DEFAULT_BITRATE_KBPS) / 1000f)
     }
@@ -236,6 +242,16 @@ fun SettingsSheet(
                                 "FPS and bandwidth in the corner.",
                                 hostConfig.showStats,
                                 { onSetting("show_stats", it) }
+                            )
+                            SwitchRow(
+                                "Sharpen lower-resolution picture",
+                                "When the computer sends fewer pixels than this screen has, sharpen it on the tablet's GPU instead of a plain stretch.",
+                                sharpenUpscale,
+                                {
+                                    sharpenUpscale = it
+                                    prefs?.sharpenUpscale = it
+                                    onSharpenChange(it)
+                                }
                             )
                         }
                         if (mode == HostConfig.MODE_TOUCHPAD) {
@@ -396,6 +412,24 @@ fun SettingsSheet(
 
                     // ---- Connection ------------------------------------------------------------------
                     SettingsSection("Connection", Icons.Default.Wifi) {
+                        // Record 111: kept on this device only; the computer cannot change it.
+                        SwitchRow(
+                            "Auto-connect",
+                            "On: a paired computer may start the screen by itself. Off: you get a Connect notification first. Set on this device only.",
+                            autoConnect,
+                            { autoConnect = it; prefs?.autoConnect = it }
+                        )
+                        OutlinedButton(
+                            onClick = onDisconnect,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorTone)
+                        ) { Text("Disconnect", fontSize = 14.sp) }
+                        Text(
+                            "Disconnect stops the screen. The computer won't connect again until you open UScreen here.",
+                            fontSize = 11.sp,
+                            color = Muted,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                        )
                         ChipChoice(
                             "Preferred transport",
                             listOf(
@@ -411,6 +445,26 @@ fun SettingsSheet(
                                 Prefs.TRANSPORT_USB -> "Strictly connect using a physical USB cable."
                                 Prefs.TRANSPORT_WIFI -> "Strictly connect over the Wi-Fi network."
                                 else -> "Use USB when plugged in, falling back to Wi-Fi."
+                            },
+                            fontSize = 11.sp,
+                            color = Muted
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        ChipChoice(
+                            "When the connection changes",
+                            listOf(
+                                Prefs.LINK_CHANGE_NOTICE to "Notice",
+                                Prefs.LINK_CHANGE_SCREEN to "Screen",
+                                Prefs.LINK_CHANGE_NONE to "Nothing",
+                            ),
+                            linkChangeStyle,
+                            onLinkChangeStyleChange
+                        )
+                        Text(
+                            when (linkChangeStyle) {
+                                Prefs.LINK_CHANGE_SCREEN -> "A short switch screen while the picture moves between USB and Wi-Fi."
+                                Prefs.LINK_CHANGE_NONE -> "The picture just carries on. You still see the waiting screen if no link comes back."
+                                else -> "The picture stays, and a small note says when it moved to USB or Wi-Fi."
                             },
                             fontSize = 11.sp,
                             color = Muted

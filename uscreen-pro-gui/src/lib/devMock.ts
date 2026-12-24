@@ -142,6 +142,8 @@ export function installDevMock() {
           return false;
         case "display_auto_percent":
           return 175;
+        case "make_laptop_primary":
+          return "The laptop's screen is the main screen again.";
         case "dynamic_pen_available":
           return true;
         case "launch_daemon":

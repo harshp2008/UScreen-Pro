@@ -101,8 +101,22 @@ pub(super) fn handle_event(
             crate::config::options::set_from_device(instance, &key, &value);
         }
         InputEvent::Ping => link::handle_ping(ping_notify),
+        InputEvent::DecoderEvent { event, detail } => log_decoder_event(&event, &detail),
         InputEvent::PreferredTransport { transport } => {
             link::handle_preferred_transport(&transport)
         }
     }
+}
+
+/// Writes one tablet decoder event to the journal (record 114). Both strings come from the
+/// tablet, so they are cut short and stripped of control characters on the way in.
+fn log_decoder_event(event: &str, detail: &str) {
+    let clean = |s: &str, max: usize| -> String {
+        s.chars().filter(|c| !c.is_control()).take(max).collect()
+    };
+    tracing::info!(
+        "tablet decoder: {} {}",
+        clean(event, 40),
+        clean(detail, 400)
+    );
 }

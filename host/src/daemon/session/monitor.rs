@@ -39,6 +39,9 @@ pub async fn adb_monitor(
     let mut polls_since_check: u32 = 0;
     /// The app on the tablet is checked every this many polls.
     const APP_CHECK_EVERY: u32 = 2;
+    /// The standby Wi-Fi link is checked every this many app checks (about a minute).
+    const STANDBY_CHECK_EVERY: u32 = 10;
+    let mut standby_checks: u32 = STANDBY_CHECK_EVERY - 1;
     let mut extras: HashMap<String, ExtraSession> = HashMap::new();
     let mut hw_cache: HashMap<String, String> = HashMap::new();
     let mut offline_since: HashMap<String, Instant> = HashMap::new();
@@ -55,6 +58,10 @@ pub async fn adb_monitor(
 
     loop {
         let all_devices = scan_adb_devices(&mut hw_cache).await;
+        // Record 111: forget who an `ip:port` was once it is gone from adb, so a different
+        // device that later gets the same address is asked who it is instead of being taken
+        // for the old one.
+        hw_cache.retain(|k, _| all_devices.iter().any(|d| d.serial == *k));
 
         // Targeted reconnect for offline devices without restarting host ADB server
         for dev in &all_devices {
@@ -138,6 +145,24 @@ pub async fn adb_monitor(
                 .or_insert(dev);
         }
 
+        // Record 111: a device that said Disconnect, or has auto-connect off and has not been
+        // told Connect, gets no display. Leaving it out of `physical_devices` makes the code
+        // below tear an existing session down the same way as an unplug, and start none.
+        {
+            let mut refused = Vec::new();
+            for (hw_id, dev) in &physical_devices {
+                if is_fake_serial(&dev.serial) || paused_serials.contains(&dev.serial) {
+                    continue;
+                }
+                if !crate::net::consent::query(&dev.serial).await.permits() {
+                    refused.push(hw_id.clone());
+                }
+            }
+            for hw_id in refused {
+                physical_devices.remove(&hw_id);
+            }
+        }
+
         // 1. Maintain Slot 0 Session with strict device isolation
         if let Some(ref s0_hw) = slot_0_hw.clone() {
             if paused_serials.contains(&slot_0_active_serial) {
@@ -167,6 +192,20 @@ pub async fn adb_monitor(
                         .await;
                         if best_dev.transport == Transport::Usb {
                             auto_provision_wifi(&best_dev.serial).await;
+                        }
+                        // Record 109: sockets opened over the old link outlive its tunnel.
+                        // If that link still works, close them so the app comes back here.
+                        let old_alive = all_devices
+                            .iter()
+                            .any(|d| d.serial == slot_0_active_serial && d.state == "device");
+                        if old_alive && current_file_cfg.seamless_handover {
+                            crate::net::handover::move_clients(
+                                &[video_port, input_port],
+                                &format!(
+                                    "slot 1 moved {} -> {}",
+                                    slot_0_active_serial, best_dev.serial
+                                ),
+                            );
                         }
                     }
                     slot_0_active_serial = best_dev.serial.clone();
@@ -223,6 +262,20 @@ pub async fn adb_monitor(
                         .await;
                         if best_dev.transport == Transport::Usb {
                             auto_provision_wifi(&best_dev.serial).await;
+                        }
+                        // Record 109: sockets opened over the old link outlive its tunnel.
+                        // If that link still works, close them so the app comes back here.
+                        let old_alive = all_devices
+                            .iter()
+                            .any(|d| d.serial == sess.active_serial && d.state == "device");
+                        if old_alive && current_file_cfg.seamless_handover {
+                            crate::net::handover::move_clients(
+                                &[sess.video_port, sess.input_port],
+                                &format!(
+                                    "extra slot moved {} -> {}",
+                                    sess.active_serial, best_dev.serial
+                                ),
+                            );
                         }
                     }
                     sess.active_serial = best_dev.serial.clone();
@@ -579,6 +632,7 @@ pub async fn adb_monitor(
                         paused_serials.retain(|f| *f != serial);
                         update_checked.remove(&serial);
                         hw_cache.retain(|k, v| *k != serial && *v != serial);
+                        crate::net::consent::forget(&serial);
                         info!("Forgot device {}: stopped {:?}", serial, stopped);
                         let _ = resp.send(Ok(if stopped.is_empty() { "no active session".to_string() } else { format!("stopped {}", stopped.join(", ")) }));
                     }
@@ -624,6 +678,22 @@ pub async fn adb_monitor(
                         }
                     }
                 }
+                // Record 109: a saved wireless-debugging address goes stale when the tablet's
+                // Wi-Fi reconnects (new random port). Ask mDNS for the current one.
+                let stale: Vec<(String, String)> = file_cfg
+                    .tablets
+                    .iter()
+                    .filter_map(|(serial, p)| {
+                        let w = p.wifi_address.clone()?;
+                        let attached = all_devices
+                            .iter()
+                            .any(|d| (d.serial == w || d.hw_id == *serial) && d.state == "device");
+                        (!attached).then(|| (serial.clone(), w))
+                    })
+                    .collect();
+                if !stale.is_empty() {
+                    tokio::spawn(crate::net::pairing::rediscover_wireless_debugging(stale));
+                }
                 for target in targets {
                     let already_connected = all_devices.iter().any(|d| d.serial == target);
                     if !already_connected {
@@ -633,6 +703,30 @@ pub async fn adb_monitor(
                                 tokio::process::Command::new("adb").args(["connect", &target]).output(),
                             ).await;
                         });
+                    }
+                }
+
+                // Standby Wi-Fi watchdog (record 109): while slot 1 streams over USB, make sure a
+                // Wi-Fi link to the same tablet exists, so pulling the cable is a ~1 s switch and
+                // not "Connection refused". Checked about once a minute; the adb tcpip step inside
+                // is rate limited to once per 10 minutes per device.
+                standby_checks += 1;
+                if standby_checks >= STANDBY_CHECK_EVERY {
+                    standby_checks = 0;
+                    if file_cfg.seamless_handover
+                        && slot_0_transport == Transport::Usb
+                        && !slot_0_active_serial.is_empty()
+                        && !is_fake_serial(&slot_0_active_serial)
+                        && !paused_serials.contains(&slot_0_active_serial)
+                    {
+                        if let Some(ref hw) = slot_0_hw {
+                            let has_wifi = all_devices.iter().any(|d| {
+                                d.hw_id == *hw && d.transport == Transport::Network && d.state == "device"
+                            });
+                            if !has_wifi {
+                                auto_provision_wifi(&slot_0_active_serial).await;
+                            }
+                        }
                     }
                 }
 

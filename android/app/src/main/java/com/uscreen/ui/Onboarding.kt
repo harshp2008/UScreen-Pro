@@ -186,7 +186,7 @@ fun evaluateDiagnostic(
     }
     val state = when {
         !transportOk -> DiagnosticState.NO_TRANSPORT
-        dynamicDiagnostic?.contains("refused", ignoreCase = true) == true -> DiagnosticState.SOCKET_REFUSED
+        dynamicDiagnostic?.contains("refused", ignoreCase = true) == true && secondsWaiting > 4 -> DiagnosticState.SOCKET_REFUSED
         !usbPlugged && wifiOn && (secondsWaiting > 4 || dynamicDiagnostic?.contains("unreachable", ignoreCase = true) == true) -> DiagnosticState.WIFI_HOST_UNREACHABLE
         else -> DiagnosticState.CONNECTING
     }
@@ -195,7 +195,13 @@ fun evaluateDiagnostic(
             else -> "Not connected. Please pair with your PC."
         }
         DiagnosticState.USB_UNAUTHORIZED -> "Waiting for UScreen desktop..."
-        DiagnosticState.SOCKET_REFUSED -> "Connection refused. Is UScreen running on your PC?"
+        // Record 109: "refused" means the laptop has not opened its link to this tablet yet
+        // (no adb tunnel), not always that UScreen is off. Say which link to check.
+        DiagnosticState.SOCKET_REFUSED -> if (usbPlugged) {
+            "Plugged in, but your PC hasn't opened the link yet. Check that UScreen is running there and USB debugging is allowed."
+        } else {
+            "No link to your PC over Wi-Fi yet. Check that Wireless debugging is on and allowed for this network, and that UScreen is running on your PC. Plugging in USB once sets it up by itself."
+        }
         DiagnosticState.WIFI_HOST_UNREACHABLE -> "Wi-Fi connected, but host unreachable. Are you on the same network?"
         DiagnosticState.CONNECTING -> "Waiting for UScreen desktop..."
     }

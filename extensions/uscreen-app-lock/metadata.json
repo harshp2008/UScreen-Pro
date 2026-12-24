@@ -3,9 +3,6 @@
   "description": "Restricts application window placement on the UScreen virtual display, and reports the focused app plus the Ctrl+Alt+P pen-routing hotkey to the host",
   "uuid": "uscreen-app-lock@uscreen.app",
   "shell-version": [
-    "42",
-    "43",
-    "44",
     "45",
     "46",
     "47"

@@ -39,6 +39,10 @@ pub struct TabletProfile {
     pub encoder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ten_bit: Option<bool>,
+    /// Set once the "Android 10 or older: plain, unencrypted adb" warning was shown for this
+    /// device (record 111), so it is shown once and not on every connect.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legacy_warning_shown: Option<bool>,
     /// Wi-Fi connection endpoint (IP:port) for wireless streaming.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wifi_address: Option<String>,

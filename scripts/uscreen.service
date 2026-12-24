@@ -19,6 +19,9 @@ Type=simple
 # following the tablet. Without it the daemon generates an EDID at runtime for
 # whatever resolution is configured or reported.
 ExecStart=%h/.local/bin/uscreen --helper %h/.local/bin/evdi_helper start
+# After the daemon ends, however it ended (crash and kill included): if a tablet screen still holds the main
+# role or is the only screen on, give it back to the laptop (experiments_and_findings/128).
+ExecStopPost=-%h/.local/bin/uscreen display reset-primary --if-tablet
 # No ExecStop: systemd's own SIGTERM stops the daemon, which then winds down its
 # helper and ffmpeg. An ExecStop of `uscreen stop` also ran after a stop that had
 # already ended the daemon, and then stopped whatever daemon was started in the

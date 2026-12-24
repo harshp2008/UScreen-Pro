@@ -1,0 +1,11 @@
+before:
+DVI-I-1 USC     0x00000001  enabled primary=no  pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=yes pos=0,0 mode=1920x1080@60.000 scale=1
+after Super+P:
+DVI-I-1 USC     0x00000001  enabled primary=yes pos=0,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  DISABLED (connected, shows nothing)
+RESULT: PASS after 10.34 s
+after:
+DVI-I-1 USC     0x00000001  enabled primary=no  pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=yes pos=0,0 mode=1920x1080@60.000 scale=1
+2026-12-24T17:30:59.247455Z  INFO uscreen::desktop::gnome::primary: 236: Main screen: moved back to the laptop (top bar and dock)

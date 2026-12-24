@@ -5,10 +5,50 @@
 # Benchmarks
 
 Numbers measured by the project, with the method, so they can be reproduced
-or argued with. They are from one machine and one tablet; other hardware will
-differ.
+or argued with. Each set is from one machine and one tablet; other hardware
+will differ.
 
-## Test configuration
+## UScreen Pro 1.3.0-alpha.1 next to the original UScreen 1.2.22
+
+Measured on 2026-12-25, the two taking turns on the same laptop and tablet with
+the same settings; medians of three runs. Intel Core Ultra 7 155H with Arc
+Graphics, Ubuntu 24.04, GNOME 46 on Wayland; Galaxy Tab S9 FE+ over USB;
+1472×920 at 90 Hz, H.264 through VAAPI, "performance" power profile.
+
+| | Original 1.2.22 | UScreen Pro |
+| --- | --- | --- |
+| Frames a second on the tablet, still screen | 4.8 | **65.6** |
+| Frames a second, a window moving | 73.3 | **78.1** |
+| Cursor pictures a second | 59.1 | **68.9** |
+| Latency, encode to screen, p50 | **15.0 ms** | 16.7 ms |
+| Latency, encode to screen, p95 | **21.8 ms** | 22.1 ms |
+| Laptop CPU, window moving (% of one core) | **64** | 66 |
+| Laptop GPU engine time, window moving | **22.0 %** | 22.4 % |
+| Tablet app CPU, window moving (% of one core) | **80** | 122 |
+| Picture after replugging, still screen | none within 30 s | **3.6 s** |
+| Picture after replugging, pointer moving | about 4 s | about 3–4 s |
+
+Bold marks the better figure. Read with these in mind:
+
+- The still-screen frame rate costs power. UScreen Pro sends every frame while
+  the laptop is in the "performance" profile, about 30 a second otherwise; the
+  original sends few when nothing changes.
+- The higher tablet CPU is probably the sharpening of a picture smaller than the
+  tablet's screen (on by default, can be turned off in the app's settings). It
+  was not measured with sharpening off.
+- The moving-pointer reconnect figures come from later runs with the laptop
+  busier.
+
+Script and raw output: `experiments_and_findings/129_tools/`; the full account is
+experiment 129.
+
+## The original project's measurements
+
+Taken by the original UScreen's author on other hardware (1.0.0 to 1.2.0). They
+are kept for the method and the comparisons between codecs and links; they are
+not UScreen Pro's figures.
+
+### Test configuration
 
 | | |
 | --- | --- |
@@ -113,5 +153,5 @@ on the roadmap.
 - No measurement yet of AMD/Intel VAAPI encoders or of libx264.
 
 Reports with other hardware are welcome as
-[compatibility issues](https://github.com/majmichu1/UScreen/issues/new?template=compatibility.yml);
+[compatibility issues](https://github.com/harshp2008/UScreen-Pro/issues/new?template=compatibility.yml);
 the daemon's `Latency encode→display` log line is all it takes.

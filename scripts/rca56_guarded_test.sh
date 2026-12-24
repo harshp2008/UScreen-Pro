@@ -21,7 +21,7 @@ BIN="$PWD/target/debug/uscreen"
 [ -x "$BIN" ] || { echo "build first: (cd host && cargo build)"; exit 2; }
 lsmod | grep -q '^evdi' || { echo "evdi is not loaded: sudo modprobe evdi initial_device_count=2"; exit 2; }
 systemctl --user is-enabled uscreen.service 2>/dev/null | grep -q enabled && { echo "uscreen.service is enabled; disable it first"; exit 2; }
-pgrep -f "uscreen start" >/dev/null && { echo "a uscreen daemon is already running"; exit 2; }
+pgrep -x uscreen >/dev/null && { echo "a uscreen daemon is already running"; exit 2; }
 
 OUT="$PWD/experiments_and_findings/56_evidence/live_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$OUT"
@@ -31,7 +31,8 @@ STATE_HOME=$(mktemp -d /tmp/w11c-sandbox.XXXXXX)   # keep the real guard.json un
 kill_all() {
   systemctl --user kill -s KILL "$UNIT.service" 2>/dev/null
   systemctl --user stop "$UNIT.service" 2>/dev/null
-  pkill -9 -f evdi_helper 2>/dev/null; pkill -9 -f "ffmpeg.*uscreen" 2>/dev/null
+  # By process name, and for ffmpeg anchored on the program: never by a word anywhere in a command line.
+  pkill -9 -x evdi_helper 2>/dev/null; pkill -9 -f '^([^ ]*/)?ffmpeg .*uscreen' 2>/dev/null
 }
 # On exit: stops everything, removes the private state directory (never a mount point) and prints where the evidence is.
 cleanup() {

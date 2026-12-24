@@ -154,6 +154,7 @@ int main(int argc, char *argv[]) {
   sa_th.sa_flags = SA_RESTART;
   sigaction(SIGUSR1, &sa_th, NULL);
   sigaction(SIGUSR2, &sa_th, NULL);
+  sigaction(SIGWINCH, &sa_th, NULL); /* keyframe request, record 114 */
 
   /* Reuse an existing EVDI device if one is free (e.g. from a previous
      run) — adding a new DRM card on every restart floods the compositor

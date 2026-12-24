@@ -86,13 +86,13 @@ fun PairingGuideScreen(onDismiss: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             if (isAndroid11Plus)
-                                "1. Go to Settings → Developer Options → Wireless Debugging.\n" +
-                                    "2. Tap 'Pair device with pairing code'.\n" +
-                                    "3. Enter the 6-digit code in the UScreen app on the computer."
+                                "1. Turn on Settings → Developer options → Wireless debugging, and tap Allow for this network (tick 'Always allow on this network').\n" +
+                                    "2. Easiest: plug in the USB cable once. UScreen on the computer connects over encrypted wireless debugging by itself, then the cable can come out.\n" +
+                                    "3. No cable? Tap 'Pair device with pairing code' and enter the 6-digit code and the address shown in the UScreen app on the computer."
                             else
-                                "1. Go to Settings → Developer Options → USB Debugging.\n" +
+                                "1. Go to Settings → Developer options → USB debugging.\n" +
                                     "2. Plug in the USB cable once.\n" +
-                                    "3. The computer enables Wi-Fi ADB by itself.",
+                                    "3. The computer turns on Wi-Fi adb by itself. This older kind is not encrypted, so use it only on your own home network.",
                             fontSize = 13.sp,
                             color = Muted,
                             lineHeight = 20.sp

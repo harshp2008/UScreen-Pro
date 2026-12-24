@@ -90,7 +90,7 @@ export class AppLock {
     }
 
     /**
-     * Index of the monitor the lock applies to: an explicit `monitor_index`, else the monitor of the configured connector (tried through three APIs of different GNOME versions), else, with exactly two monitors, the non-primary one. -1 when unknown.
+     * Index of the monitor the lock applies to: an explicit `monitor_index`, else the monitor of the configured connector (tried through three APIs of different GNOME versions). -1 when unknown: the tablet is never guessed as "the screen that isn't primary", which is the laptop panel when the tablet is the main screen (record 128).
      */
     _getMonitorIndex() {
         if (!this._config) return -1;
@@ -106,15 +106,6 @@ export class AppLock {
             if (byConnector >= 0)
                 return byConnector;
         }
-
-        // 3. Fallback: If exactly 2 monitors exist, the non-primary is the virtual target
-        try {
-            let n = global.display.get_n_monitors();
-            const primaryMonitor = global.display.get_primary_monitor();
-            if (n === 2) {
-                return primaryMonitor === 0 ? 1 : 0;
-            }
-        } catch (e) {}
 
         return -1;
     }
@@ -187,14 +178,17 @@ export class AppLock {
         });
 
         if (!allowed) {
-            const primaryMonitor = global.display.get_primary_monitor();
-            if (primaryMonitor !== targetMon) {
-                console.log(`[uscreen-app-lock] Moving unauthorized window '${wmClass}' (${appId}) from monitor ${targetMon} to primary ${primaryMonitor}`);
+            // The primary monitor, or, when the tablet itself is primary, any other monitor.
+            let destination = global.display.get_primary_monitor();
+            if (destination === targetMon)
+                destination = targetMon === 0 ? 1 : 0;
+            if (destination < global.display.get_n_monitors()) {
+                console.log(`[uscreen-app-lock] Moving unauthorized window '${wmClass}' (${appId}) from monitor ${targetMon} to ${destination}`);
                 GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                     try {
-                        window.move_to_monitor(primaryMonitor);
+                        window.move_to_monitor(destination);
                     } catch (e) {
-                        console.error(`[uscreen-app-lock] Failed to move window to primary monitor: ${e}`);
+                        console.error(`[uscreen-app-lock] Failed to move window off the tablet: ${e}`);
                     }
                     return GLib.SOURCE_REMOVE;
                 });

@@ -151,6 +151,12 @@ static void *boundary_sync_thread(void *arg) {
       .tv_nsec = 16000000L}; /* 16ms (~60Hz polling matching frame budget) */
   int toggle = 1;
   long long last_prewarm = 0;
+  /* Trailing nudges after the pointer leaves (record 110). One nudge right at the exit can be
+     answered by a frame the compositor drew before it took the cursor off this output, and with a
+     still screen nothing repaints after that, so the arrow stays on the tablet until the pointer
+     comes back. Two more nudges, 60 ms and 200 ms after the exit, make sure a frame without the
+     cursor is captured. 0 = none pending. */
+  long long trail_at[2] = {0, 0};
 
   long long last_geo_us = 0;
   while (g_running && g_boundary_running) {
@@ -198,9 +204,12 @@ static void *boundary_sync_thread(void *arg) {
       toggle = (toggle == 1) ? 2 : 1;
       XResizeWindow(g_x11_dpy, g_nudge_win, toggle, 1);
       XFlush(g_x11_dpy);
+      trail_at[0] = g_last_exit_time_us + 60000;
+      trail_at[1] = g_last_exit_time_us + 200000;
     } else if (!g_pointer_in_tablet && in_tablet) {
       /* Mouse entered laptop -> tablet screen: wake frame clock */
       g_pointer_in_tablet = 1;
+      trail_at[0] = trail_at[1] = 0;
       toggle = (toggle == 1) ? 2 : 1;
       XResizeWindow(g_x11_dpy, g_nudge_win, toggle, 1);
       XFlush(g_x11_dpy);
@@ -215,6 +224,18 @@ static void *boundary_sync_thread(void *arg) {
         toggle = (toggle == 1) ? 2 : 1;
         XResizeWindow(g_x11_dpy, g_nudge_win, toggle, 1);
         XFlush(g_x11_dpy);
+      }
+    }
+    /* Trailing nudges while the pointer stays off the tablet. */
+    if (!g_pointer_in_tablet) {
+      long long now = now_us();
+      for (int k = 0; k < 2; k++) {
+        if (trail_at[k] && now >= trail_at[k]) {
+          trail_at[k] = 0;
+          toggle = (toggle == 1) ? 2 : 1;
+          XResizeWindow(g_x11_dpy, g_nudge_win, toggle, 1);
+          XFlush(g_x11_dpy);
+        }
       }
     }
   }

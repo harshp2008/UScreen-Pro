@@ -1,0 +1,30 @@
+== tray
+DVI-I-1 USC     0x00000001  enabled primary=yes pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=no  pos=0,0 mode=1920x1080@60.000 scale=1
+
+(process:1847397): GLib-GIO-CRITICAL **: 23:06:41.707: g_dbus_connection_call_sync_internal: assertion 'bus_name == NULL || g_dbus_is_name (bus_name)' failed
+Traceback (most recent call last):
+  File "~/Documents/GITHUB PROJECTS/UScreen-alpha2-wt/experiments_and_findings/128_tools/trayclick.py", line 41, in <module>
+    menu = call(name, path, "org.freedesktop.DBus.Properties", "Get",
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/Documents/GITHUB PROJECTS/UScreen-alpha2-wt/experiments_and_findings/128_tools/trayclick.py", line 13, in call
+    return bus.call_sync(dest, path, interface, method, args, None, Gio.DBusCallFlags.NONE, 3000, None).unpack()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'unpack'
+DVI-I-1 USC     0x00000001  enabled primary=yes pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=no  pos=0,0 mode=1920x1080@60.000 scale=1
+== CLI
+DVI-I-1 USC     0x00000001  enabled primary=yes pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=no  pos=0,0 mode=1920x1080@60.000 scale=1
+2026-12-24T17:36:46.039226Z  INFO uscreen::desktop::gnome::primary: 236: Main screen: moved back to the laptop (top bar and dock)
+The laptop's screen is the main screen again.
+DVI-I-1 USC     0x00000001  enabled primary=no  pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=yes pos=0,0 mode=1920x1080@60.000 scale=1
+== CLI again, nothing to do
+Nothing to change.
+== tray, again
+DVI-I-1 USC     0x00000001  enabled primary=yes pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=no  pos=0,0 mode=1920x1080@60.000 scale=1
+clicked 'Make laptop the main screen' (menu item 11)
+DVI-I-1 USC     0x00000001  enabled primary=no  pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=yes pos=0,0 mode=1920x1080@60.000 scale=1

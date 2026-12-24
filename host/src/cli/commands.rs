@@ -5,6 +5,7 @@ use anyhow::Result;
 use tracing::info;
 
 use crate::config::handler::{get_pid_path, other_daemons};
+use crate::desktop::gnome::primary::{self, Leaving, Outcome};
 
 /// Send SIGTERM to any running uscreen daemon process owned by the current user.
 pub(crate) async fn stop_daemon() -> Result<()> {
@@ -144,5 +145,25 @@ pub(crate) async fn check_encoder(
     };
     checked.map_err(anyhow::Error::msg)?;
     println!("{encoder}{}: ok", if ten_bit { " (10-bit)" } else { "" });
+    Ok(())
+}
+
+/// `uscreen display reset-primary`: give the laptop's own screen the main role (top bar and dock) again. With
+/// `if_tablet`, only when a UScreen screen holds it, so the service's stop hook leaves the user's other choices alone.
+pub async fn reset_primary(if_tablet: bool) -> Result<()> {
+    if !crate::desktop::gnome::display::active() {
+        println!(
+            "Only GNOME on Wayland is supported; change the main screen in your display settings."
+        );
+        return Ok(());
+    }
+    match primary::reset(Leaving::All, !if_tablet).await {
+        Outcome::Moved => println!("The laptop's screen is the main screen again."),
+        Outcome::Unchanged => println!("Nothing to change."),
+        Outcome::LidClosed => println!("The lid is closed, so the laptop's screen was left off."),
+        Outcome::Failed => {
+            anyhow::bail!("could not change the layout through Mutter's DisplayConfig")
+        }
+    }
     Ok(())
 }

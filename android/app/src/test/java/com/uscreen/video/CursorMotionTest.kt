@@ -152,4 +152,38 @@ class CursorMotionTest {
         m.reset()
         assertNull(m.at(1 * ms))
     }
+
+    @Test
+    fun unevenComputerReportsNeverOvershoot() {
+        // Record 116: GNOME under load reports the pointer 60 ms apart. The drawn pointer must only
+        // ever move forward and never pass the newest move that has arrived.
+        val m = CursorMotion()
+        var lastDrawn = -1
+        var frame = 0L
+        for (i in 0 until 20) {
+            val host = i * 60 * ms
+            m.add(i * 30, 0, host, host + 5 * ms)
+            val newestX = i * 30
+            // Refreshes every 11 ms until the next move arrives.
+            while (frame < host + 65 * ms) {
+                if (frame >= host + 5 * ms) {
+                    val f = m.at(frame)!!
+                    if (i >= 3) {
+                        assertTrue("drew ${f.x} past the newest move $newestX", f.x <= newestX)
+                        assertTrue("went back from $lastDrawn to ${f.x}", f.x >= lastDrawn)
+                    }
+                    lastDrawn = f.x
+                }
+                frame += 11 * ms
+            }
+        }
+        assertTrue(m.catchUp)
+    }
+
+    @Test
+    fun evenComputerReportsStayInNormalMode() {
+        val m = CursorMotion()
+        for (i in 0 until 20) m.add(i * 10, 0, i * 16 * ms, i * 16 * ms + 5 * ms)
+        assertFalse(m.catchUp)
+    }
 }

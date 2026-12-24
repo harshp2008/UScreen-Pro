@@ -122,6 +122,7 @@ pub fn spawn_extra_session(
 
     let (tablet_tx, mut tablet_rx) = watch::channel(false);
     let (gate_tx, gate_rx) = watch::channel(false);
+    crate::daemon::main_screen::watch_slot(instance, gate_tx.subscribe());
     let (stop_tx, stop_rx) = watch::channel(false);
     let mut touchpad_rx = crate::config::options::options_rx(instance);
     let mut tasks = Vec::new();

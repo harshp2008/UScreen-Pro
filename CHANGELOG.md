@@ -9,7 +9,31 @@ Full notes for each version are on the
 1.2.12, before UScreen Pro split off, are on
 [upstream UScreen's](https://github.com/majmichu1/UScreen/releases).
 
-## Unreleased
+## 1.3.0-alpha.1 — 2026-12-25
+
+The first public release of UScreen Pro. **It is an alpha**: run on one setup (Ubuntu 24.04, GNOME 46
+on Wayland, Samsung Galaxy Tab S9 FE+), and the pen is experimental.
+
+For this release (records 127 to 129):
+
+- The tablet app has its own ID, `com.harshp2008.uscreenpro`, so it installs next to the original
+  UScreen's app; the Linux packages are named `uscreen-pro` and replace a package named `uscreen`.
+- The update check sees alpha releases.
+- When the tablet's screen goes away (stopped, crashed or unplugged) the laptop's own screen becomes
+  the main screen again, top bar included; Super+P used to leave it without one.
+- A very busy moment at start could switch Max Performance Mode off until the next restart.
+- The release's capture helper encodes the video itself where FFmpeg 6 is present (Ubuntu 24.04), as a
+  build from source does; a portable one is used elsewhere.
+- Measured next to the original UScreen 1.2.22: see Benchmarks.
+
+Wi-Fi, pairing and the picture (records 109 to 119):
+
+- Wi-Fi uses Android's secure wireless debugging; the link to a second transport stands by, so pulling
+  or plugging the cable hands over without stopping the stream, with a choice of what the tablet shows.
+- The phone or tablet asks before it is used as a screen, and has a Disconnect button.
+- Cursor fixes: the tablet draws the arrow under GNOME's hardware cursor, keeps pointer pictures that
+  arrive early, and no longer guesses past the newest move.
+- A picture with fewer pixels than the tablet's screen is sharpened on the tablet (on by default).
 
 Smoother second screen, cursor and tray (record 107, 17 December 2026; measured on a Samsung SM-X616B
 over Wi-Fi on an Intel Meteor Lake laptop):

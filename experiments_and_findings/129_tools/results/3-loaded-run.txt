@@ -1,0 +1,14 @@
+== side by side, 2026-12-25 02:40:13, original 1.2.22, Pro c615540
+Linux 7.0.0-56-generic x86_64; load 4.46 6.30 4.46; claude processes 19; power profile performance
+-- original, run 1: mode=1472x920@89.999, load 5.04 6.35 4.53
+fps_still=4.9  fps_drag=27.1  host_cpu=58.0  host_gpu=0.0  app_cpu=36.2  cursor_fps=61.9  lat_p50=16.1  lat_p95=23.0  reconnect_still_s=4.9  reconnect_moving_s=3.6  
+-- pro, run 1: mode=1472x920@89.999, load 4.42 5.55 4.46
+fps_still=32.9  fps_drag=66.7  host_cpu=65.0  host_gpu=23.4  app_cpu=113.5  cursor_fps=76.5  lat_p50=16.6  lat_p95=21.6  reconnect_still_s=2.8  reconnect_moving_s=4.2  
+-- original, run 2: mode=1472x920@89.999, load 4.61 5.42 4.61
+reconnect_moving_s=3.6  fps_still=4.9  fps_drag=58.2  host_cpu=52.9  host_gpu=15.1  app_cpu=65.7  cursor_fps=63.0  lat_p50=17.6  lat_p95=21.6  reconnect_still_s=31.9  reconnect_moving_s=4.9  
+-- pro, run 2: mode=1472x920@89.999, load 4.36 5.39 4.79
+reconnect_moving_s=4.2  fps_still=65.5  fps_drag=70.6  host_cpu=65.5  host_gpu=19.1  app_cpu=115.9  cursor_fps=70.2  lat_p50=14.6  lat_p95=22.1  reconnect_still_s=2.2  reconnect_moving_s=2.7  
+-- original, run 3: mode=1472x920@89.999, load 3.13 4.76 4.66
+reconnect_moving_s=4.9  fps_still=4.8  fps_drag=58.1  host_cpu=63.5  host_gpu=17.2  app_cpu=65.6  cursor_fps=49.2  lat_p50=16.0  lat_p95=22.4  reconnect_still_s=-  reconnect_moving_s=3.4  
+-- pro, run 3: , load 3.46 3.95 4.34
+STOP: the test card is not up

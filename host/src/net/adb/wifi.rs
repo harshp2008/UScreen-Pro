@@ -16,6 +16,24 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
                 .await;
         }
         cfg.wifi_address = String::new();
+        if let Some(serial) = adb_devices()
+            .await
+            .into_iter()
+            .find(|s| transport_of(s) == Transport::Usb)
+        {
+            if let Some(p) = cfg.tablets.get_mut(&serial) {
+                if let Some(addr) = p.wifi_address.take() {
+                    let _ = Command::new("adb")
+                        .args(["disconnect", &addr])
+                        .output()
+                        .await;
+                    let _ = Command::new("adb")
+                        .args(["-s", &serial, "usb"])
+                        .output()
+                        .await;
+                }
+            }
+        }
         cfg.save()?;
         println!("Wi-Fi off. Plug the cable in to use the device again.");
         return Ok(());
@@ -32,9 +50,62 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
         );
     };
 
-    println!("Switching {} to Wi-Fi…", serial);
+    // Record 111: if the Android version can't be read, stop. Guessing "old" would open a
+    // plain, unencrypted adb port on a device that has encrypted wireless debugging.
+    let Some(api_level) = pairing::query_device_api_level(&serial).await else {
+        anyhow::bail!(
+            "Could not read the Android version of {} (adb shell getprop ro.build.version.sdk). \
+             Nothing was changed. Unlock the device, accept any USB debugging prompt, and try again.",
+            serial
+        );
+    };
+    // Record 109: Android 11+ gets its own encrypted wireless debugging, not a plain tcpip port.
+    if api_level >= 30 {
+        let _ = Command::new("adb")
+            .args([
+                "-s",
+                &serial,
+                "shell",
+                "settings",
+                "put",
+                "global",
+                "adb_wifi_enabled",
+                "1",
+            ])
+            .output()
+            .await;
+        let Some(ip) = pairing::get_device_wlan_ip(&serial).await else {
+            anyhow::bail!(
+                "The device is not on Wi-Fi. Connect it to the same network as this computer."
+            );
+        };
+        match pairing::connect_wireless_debugging(&serial, &ip, &mut cfg).await? {
+            Some(ep) => {
+                println!(
+                    "Connected over wireless debugging (encrypted) at {}. The cable can come out.",
+                    ep
+                );
+                return Ok(());
+            }
+            None => anyhow::bail!(
+                "Wireless debugging did not answer. On the device: Settings > Developer options > \
+                 Wireless debugging, turn it on and allow this network, then run this again."
+            ),
+        }
+    }
+
+    // Record 111: every old device gets a port of its own (5556, 5557, …), the same rule the
+    // daemon's automatic set-up uses, and its address goes in that device's own profile, so a
+    // second old device no longer overwrites the first one's address.
+    let port = pairing::allocate_unique_legacy_port(&pairing::legacy_ports_in_use(&cfg));
+    println!("{}\n", pairing::LEGACY_WARNING);
+    pairing::warn_legacy_once(&mut cfg, &serial);
+    println!(
+        "Switching {} to Wi-Fi on port {} (Android {}: plain adb tcpip, not encrypted)…",
+        serial, port, api_level
+    );
     let out = Command::new("adb")
-        .args(["-s", &serial, "tcpip", "5555"])
+        .args(["-s", &serial, "tcpip", &port.to_string()])
         .output()
         .await?;
     if !out.status.success() {
@@ -48,11 +119,13 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
     let Some(ip) = tablet_ip(&serial).await else {
         anyhow::bail!(
             "The device is listening, but its address could not be read. Find it under \
-             Settings → About device → Status, then put `wifi_address = \"<ip>:5555\"` in \
-             ~/.config/uscreen/config.toml."
+             Settings → About device → Status, then put `wifi_address = \"<ip>:{}\"` under \
+             [tablets.{}] in ~/.config/uscreen/config.toml.",
+            port,
+            serial
         );
     };
-    let address = format!("{}:5555", ip);
+    let address = format!("{}:{}", ip, port);
 
     let out = Command::new("adb")
         .args(["connect", &address])
@@ -63,7 +136,11 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
         anyhow::bail!("adb connect {} did not take: {}", address, said);
     }
 
-    cfg.wifi_address = address.clone();
+    cfg.tablets.entry(serial.clone()).or_default().wifi_address = Some(address.clone());
+    if cfg.wifi_address.starts_with(&format!("{}:", ip)) {
+        // An older run saved this same device globally; the profile holds it now.
+        cfg.wifi_address = String::new();
+    }
     cfg.save()?;
     println!("Connected to {}. The cable can come out.", address);
     println!(

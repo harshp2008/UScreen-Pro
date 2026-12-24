@@ -59,6 +59,9 @@ const HOTPLUG_MAX_PER_WINDOW: usize = 4;
 const HOTPLUG_WINDOW: Duration = Duration::from_secs(60);
 /// How long hotplugs are held back once the window limit is exceeded.
 const HOTPLUG_COOLDOWN: Duration = Duration::from_secs(30);
+/// Minimum time between removing the virtual monitor and adding it again, also across a daemon
+/// restart (record 115: re-plugs 3.1 s and 3.5 s after a removal each froze GNOME Shell for 10 s).
+const REPLUG_MIN_GAP: Duration = Duration::from_secs(8);
 
 /// How often the watchdog samples the compositor's responsiveness.
 const WATCHDOG_PERIOD: Duration = Duration::from_secs(1);
@@ -70,6 +73,10 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const STALLS_TO_TRIP: u32 = 3;
 /// Healthy for this long with the display up => the run is "healthy".
 const HEALTHY_AFTER: Duration = Duration::from_secs(60);
+/// After a trip, prompt answers in a row that show the compositor has recovered (record 115).
+const RECOVERED_PROBES: u32 = 2;
+/// After a trip, remove the display anyway once the compositor has not recovered for this long.
+const TRIP_DEFER_MAX: Duration = Duration::from_secs(20);
 /// Cool-down after the n-th trip; the third trip latches the display off.
 const TRIP_BACKOFF: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(300)];
 
@@ -117,11 +124,26 @@ impl Guard {
             warn!("guard: SAFE MODE - {}", why);
             warn!("guard: no virtual display will be created. Run `uscreen reset-guard` and restart the daemon to re-enable it");
         }
+        // Carry the last removal time over a daemon restart in the same boot, so a restart cannot
+        // re-plug the display seconds after the old daemon removed it (record 115).
+        let down_unix = prev
+            .as_ref()
+            .filter(|p| p.boot_id == id)
+            .map(|p| p.down_unix)
+            .unwrap_or(0);
+        let mut limiter = HotplugLimiter::default();
+        let since_down = now_unix().saturating_sub(down_unix);
+        if down_unix > 0 && since_down < REPLUG_MIN_GAP.as_secs() {
+            if let Some(t) = Instant::now().checked_sub(Duration::from_secs(since_down)) {
+                limiter.record_remove(t);
+            }
+        }
         let record = GuardRecord {
             boot_id: id,
             state: RunState::Stopped,
             since_unix: now_unix(),
             strikes,
+            down_unix,
         };
         // A safe verdict must survive until the user resets it, so do not
         // overwrite the evidence with "stopped" here.
@@ -130,7 +152,7 @@ impl Guard {
         }
         Self {
             verdict,
-            limiter: HotplugLimiter::default(),
+            limiter,
             ready_once: false,
             trips: 0,
             latched: false,
@@ -194,9 +216,14 @@ impl Guard {
 
     /// The virtual monitor was removed on purpose (or the daemon is exiting).
     pub fn display_down(&mut self) {
-        self.limiter.record(Instant::now());
+        let now = Instant::now();
+        self.limiter.record(now);
+        self.limiter.record_remove(now);
+        self.record.down_unix = now_unix();
         if self.record.state != RunState::Tripped {
             self.set_state(RunState::Stopped);
+        } else {
+            save_record(&self.record);
         }
     }
 
@@ -215,6 +242,10 @@ impl Guard {
     /// The watchdog fired. Records the trip and returns how long to stay off
     /// (`None` = latched off for the rest of the session).
     pub fn tripped(&mut self) -> Option<Duration> {
+        let now = Instant::now();
+        self.limiter.record(now);
+        self.limiter.record_remove(now);
+        self.record.down_unix = now_unix();
         self.set_state(RunState::Tripped);
         let backoff = TRIP_BACKOFF.get(self.trips).copied();
         self.trips += 1;
@@ -271,6 +302,32 @@ pub fn spawn_watchdog(
                 }
                 if det.feed(sample) {
                     warn!("guard: compositor did not answer {} probes in a row - tripping the breaker", STALLS_TO_TRIP);
+                    // Record 115: do not pull the display while the compositor is still frozen
+                    // or catching up; wait for prompt answers first (capped).
+                    info!("guard: waiting for the compositor to answer again before removing the display (at most {}s)", TRIP_DEFER_MAX.as_secs());
+                    let mut rec = RecoveryWait::default();
+                    let t0 = Instant::now();
+                    loop {
+                        if !*active.borrow() {
+                            break;
+                        }
+                        if t0.elapsed() >= TRIP_DEFER_MAX {
+                            warn!("guard: compositor still not answering after {}s - removing the display anyway", TRIP_DEFER_MAX.as_secs());
+                            break;
+                        }
+                        tokio::select! {
+                            _ = tokio::time::sleep(WATCHDOG_PERIOD) => {}
+                            _ = active.changed() => {}
+                        }
+                        let s = match &conn {
+                            Some(c) => probe_main_loop(c).await,
+                            None => None,
+                        };
+                        if rec.feed(s) {
+                            info!("guard: compositor answers again after {:.1}s - removing the display now", t0.elapsed().as_secs_f32());
+                            break;
+                        }
+                    }
                     trips += 1;
                     let _ = trip_tx.send(trips);
                     // Wait for the owner to take the display down.

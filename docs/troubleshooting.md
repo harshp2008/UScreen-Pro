@@ -65,6 +65,30 @@ The daemon turns KDE's virtual keyboard off while it runs and restores the
 setting on exit. If it stays off after a crash, run the daemon once more and
 stop it normally, or set it back in System Settings → Virtual Keyboard.
 
+## The tablet screen keeps turning off while it is plugged into the laptop
+
+This is power, not a software bug. Most laptop USB ports give about 0.5 to 1.5 A, which is less
+than a tablet uses while its screen is on and it decodes video. The battery then drains even
+though the cable is in, and some tablets turn the screen off to save power.
+
+Measured on 17 December 2026 (record 109): a Galaxy Tab S9 FE+ on the laptop's USB-C port drew
+about 1.0 A from its own battery while streaming, and Android reported "USB powered: false". On
+Wi-Fi alone it drew about 1.2 A. The owner saw the screen keep turning off over USB on the same
+tablet.
+
+What helps:
+
+- **Power the tablet separately.** Use a wall charger, or a USB-C hub with power delivery between
+  the laptop and the tablet, so the tablet charges while the cable carries the picture.
+- **Turn on Dim when idle** (desktop app, tablet settings, Extended Display mode only). The tablet
+  dims after the timeout while the pointer is on the laptop, which saves power. You choose the
+  timeout.
+- **Use Wi-Fi** with the tablet on its own charger. Then there is no power problem at all. Wi-Fi may
+  feel a little less smooth than the cable (see the next entry), though in the owner's own use it
+  was fine.
+
+To undo: nothing to undo, this entry only describes hardware limits.
+
 ## Wi-Fi is stuttery
 
 It is a fallback. Median latency matches USB, but the tail does not — see
@@ -86,8 +110,8 @@ number is not meaningful.
 
 ## Getting more help
 
-Open an issue with the output of `uscreen doctor` and the daemon log, or ask in
-[Discussions](https://github.com/majmichu1/UScreen/discussions).
+Open an [issue](https://github.com/harshp2008/UScreen-Pro/issues) with the output of
+`uscreen doctor` and the daemon log.
 
 ## Side effects found on 17 December 2026
 
@@ -96,3 +120,116 @@ stream, a stale service file, adb tunnels lost when the adb server restarts, the
 30 ms wait, HEVC lag, 10-bit only on NVIDIA, `config.toml` reordering, building from a second
 worktree) is on the website's Troubleshooting page, section "Side effects and things to watch", and
 in `experiments_and_findings/107_cursor_research_baseline.md`.
+
+## A copy of the mouse arrow stays on the tablet, or the arrow sticks there
+
+- **Looks like:** you move the mouse off the tablet onto the laptop and an arrow stays behind on the
+  tablet. Fast and medium moves do it, very slow ones don't. USB and Wi-Fi both do it.
+- **Why:** the arrow was drawn into the video picture. With GNOME's normal hardware cursor, hiding the
+  arrow when it leaves the tablet changes nothing in the picture, so no new frame is sent and the
+  tablet keeps the last one, arrow included. Up to record 112 the fix for this (the tablet draws the
+  arrow itself) was only switched on for test runs, never in the installed service.
+- **Check:** `journalctl --user -u uscreen | grep "cursor events"`. `off: cursor composited into the
+  stream` means the arrow is in the picture; `on: cursor left out of the stream` means the tablet
+  draws it.
+- **Fix:** builds from record 112 on pick the tablet-drawn arrow by themselves when GNOME uses its
+  hardware cursor (log line `Mouse cursor: drawn by the tablet`). On an older build, add
+  `Environment=USCREEN_CURSOR_EVENTS=1` in a drop-in under `~/.config/systemd/user/uscreen.service.d/`,
+  then `systemctl --user daemon-reload` and `systemctl --user restart uscreen`. Undo: delete the
+  drop-in and do the same two commands.
+- **Details:** `experiments_and_findings/112_cursor_copy_left_on_the_tablet.md`.
+
+## A screen or a note shows when the cable goes in or out
+
+- **Looks like:** for a moment after plugging in or pulling the cable, the tablet shows a dark
+  "Switching connection" screen, or a small "Switched to Wi-Fi" / "Switched to USB" note at the bottom.
+- **Why:** the link is moving between USB and Wi-Fi. Since record 113 the tablet tries again after
+  0.25 s instead of 2 s, and the setting picks what you see during that short gap.
+- **Change it:** tablet app Settings > Connection > "When the connection changes": **Notice**
+  (default: picture stays, note for 1.5 s), **Screen** (short switch screen, arrow hidden) or
+  **Nothing**.
+- **If nothing connects at all** (no cable and no Wi-Fi), "Waiting for UScreen desktop" still shows
+  after 1.5 s in every style, with the arrow hidden.
+- **Known limit:** the note says USB whenever the cable is plugged in, even if the stream happens to
+  run over Wi-Fi.
+- **Details:** `experiments_and_findings/113_handover_switch_notice.md`.
+
+## "Connection refused" or "No link to your PC over Wi-Fi yet" without the cable
+
+- **Looks like:** the stream works over USB but stops when the cable comes out.
+- **Why:** the tablet app always dials `127.0.0.1:8890/8891` on the tablet, which only exist while the
+  laptop has an `adb reverse` tunnel to it. Without the cable that tunnel needs a Wi-Fi adb link. Up
+  to record 109, UScreen looked for the tablet's wireless-debugging port with `adb mdns services`,
+  which finds nothing on Debian's adb 34, so no Wi-Fi link was ever made.
+- **Now:** on Android 11 and newer, UScreen finds the encrypted wireless-debugging port itself (its
+  own mDNS query, and over USB the tablet's socket table) and connects to it. It never opens the plain
+  `adb tcpip 5555` port. Unplugging moves the stream to Wi-Fi in about 1.3 s, and plugging in moves it
+  back (`seamless_handover = true`, the default).
+- **Check:** `adb devices` should list the tablet twice: its serial (USB) and `<ip>:<port>` (Wi-Fi).
+  If only the serial shows, on the tablet open Settings > Developer options > Wireless debugging,
+  turn it on and allow this network ("Always allow on this network").
+- **Undo:** `seamless_handover = false` in `~/.config/uscreen/config.toml`, then
+  `systemctl --user restart uscreen`. Details: [record 109](../experiments_and_findings/109_secure_wifi_and_seamless_handover.md).
+
+## The phone or tablet keeps connecting by itself, or you want it to ask first
+
+- **On the device:** while UScreen uses it as a screen, the notification "Second screen for
+  <computer>" has a **Disconnect** button. Settings > Connection has the same button and an
+  **Auto-connect** switch.
+- **Disconnect:** the screen goes away within a few seconds, and the computer won't start it again or
+  open the app until you open UScreen on the device yourself.
+- **Auto-connect off:** the computer starts nothing; the device shows "Use as a second screen for
+  <computer>?" with Connect and Not now. Connect lasts until Disconnect or the next restart of the
+  device. The switch lives on the device only.
+- **Needs:** host and app from the same build (record 111 or later). An older app is treated as
+  before; an older computer can't see the answer, so the app may flash open and shut after Disconnect.
+- **Undo:** leave Auto-connect on (the default), and open the app once after a Disconnect. Details:
+  [record 111](../experiments_and_findings/111_device_consent_and_old_devices.md).
+
+## Old devices (Android 10 and older) over Wi-Fi, and several of them at once
+
+- **What it is:** Android 11 and newer have encrypted, paired wireless debugging, and UScreen only
+  uses that on them. Android 10 and older have none, so the only way over Wi-Fi is plain `adb tcpip`:
+  an open port on the device that anyone on the same network can connect to while it is open.
+  UScreen still allows it, so an old tablet can be put to use, but it is your call, on a network you
+  trust.
+- **When UScreen uses it:** only when the device itself reports Android 10 or older
+  (`ro.build.version.sdk` below 30). If the version can't be read, `uscreen wifi` stops and changes
+  nothing; it never guesses "old". The daemon's automatic set-up does the same, and it also needs
+  `allow_legacy_fallback = true` in `~/.config/uscreen/config.toml` (off by default).
+- **The warning:** the first time an old device is put on Wi-Fi, UScreen shows a desktop
+  notification and prints the warning, once per device (remembered as
+  `legacy_warning_shown = true` in that device's `[tablets.<serial>]` section).
+- **Several old devices:** supported. Each one gets a port of its own on the device (5556, 5557, and
+  so on, never 5555), and its address is saved in its own `[tablets.<serial>]` section, so the
+  second one does not replace the first. On the laptop nothing clashes either: each connected device
+  gets its own slot with its own ports (8890 and 8891 for the first, 8892 and 8893 for the second,
+  and so on), its own virtual display and its own capture pipe.
+- **A changed address:** when the router gives one device's old address to another device, UScreen
+  asks the device for its hardware serial first and only then falls back to the saved address, so
+  the new device is not taken for the old one.
+- **Close the port:** with the device on the cable, `uscreen wifi --off` forgets its address,
+  disconnects it and puts its adb back on USB. Rebooting the device also closes the port.
+- **Undo the change itself:** these rules came in with
+  [record 111](../experiments_and_findings/111_device_consent_and_old_devices.md); reverting that
+  commit brings back the earlier behaviour (fixed port 5555 for `uscreen wifi`, one global address).
+
+## The tablet's picture lags and a "Slower picture" note shows
+
+- **What it means:** the tablet's video chip stopped decoding and the app moved to Android's
+  software decoder, which runs on the CPU at about 70 ms a frame instead of about 20. The picture
+  then runs behind the mouse, sometimes by a second or two.
+- **What the app does now:** it tries the chip again after 30 s, then after 1, 2, 4 and 8 minutes,
+  then every 10 minutes, and the note goes away by itself once the chip works. A decoder that was
+  only rebuilt no longer counts as the chip failing, because the laptop now sends it the setup info
+  and a full picture straight away.
+- **If it keeps coming back:** restart the tablet. On 18 December 2026 the chip's service on the
+  tablet answered "out of memory" even to a fresh app, and only a restart cleared it.
+- **What to send with a report:** the tablet's decoder log
+  (`adb pull /sdcard/Android/data/<app id>/files/diag/`, no root needed) and the laptop's lines
+  `journalctl --user -u uscreen | grep -E "tablet decoder|keyframe|lagged"`. The once-a-minute
+  `summary` line counts the decoders built since the tablet booted.
+- **Testing it on purpose:** `adb shell setprop debug.uscreen.fake_hw stall` (or `stuck`, or
+  `refuse`) makes the chip pretend to fail; `adb shell setprop debug.uscreen.fake_hw ""` stops it.
+- **Undo:** the change and its details are in [record 114](../experiments_and_findings/114_decoder_fell_back_to_cpu.md); reverting that commit brings back the old
+  behaviour (software until the app is closed).

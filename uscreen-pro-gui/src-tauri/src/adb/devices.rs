@@ -76,7 +76,7 @@ async fn installed_app_version(serials: &[String]) -> Option<String> {
     for s in serials {
         let Ok(out) = run(
             Some(s),
-            &["shell", "dumpsys", "package", "com.uscreen"],
+            &["shell", "dumpsys", "package", APP_PACKAGE],
             Duration::from_millis(3000),
         )
         .await

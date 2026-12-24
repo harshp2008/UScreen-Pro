@@ -6,6 +6,7 @@
 
 pub mod display;
 pub mod pointer;
+pub mod primary;
 pub mod scale;
 pub mod spawn_at;
 

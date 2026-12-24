@@ -72,6 +72,7 @@ const MIRRORED = [
   ['THIRD_PARTY_LICENSES.md', 'third-party', 15, 'Third-party components'],
   ['docs/installation.md', 'installation-notes', 16, 'Installation (long form)'],
   ['docs/troubleshooting.md', 'troubleshooting-notes', 17, 'Troubleshooting (long form)'],
+  ['docs/fix-history.md', 'fix-history', 18, 'Fix history: symptom, cause, change, undo'],
 ];
 
 const mirroredBySource = new Map(MIRRORED.map(([f, slug]) => [f, slug]));

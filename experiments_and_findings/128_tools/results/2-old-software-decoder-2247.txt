@@ -1,0 +1,96 @@
+== before-686a829, 2026-12-24 22:45:51 IST
+Linux <host> 7.0.0-56-generic #56~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Dec 10 13:49:54 UTC 2 x86_64 x86_64 x86_64 GNU/Linux
+CPU(s):                                  22
+Model name:                              Intel(R) Core(TM) Ultra 7 155H
+CPU(s) scaling MHz:                      35%
+               total        used        free      shared  buff/cache   available
+Mem:            22Gi        13Gi       2.9Gi       1.1Gi       7.5Gi       9.0Gi
+00:02.0 VGA compatible controller: Intel Corporation Meteor Lake-P [Intel Arc Graphics] (rev 08)
+load: 7.82, 8.76, 8.34; claude processes: 20
+power profile: performance; quiet flag already held until: 01:45:51
+busiest: 56.7 java 28.9 java 20.7 chrome 15.9 python3 15.2 gnome-shell 
+daemon: uscreen 686a829
+tablet com.uscreen: versionName=686a829
+tablet com.harshp2008.uscreenpro: 
+DVI-I-1 USC     0x00000001  enabled primary=no  pos=1920,0 mode=1472x920@60.002 scale=1
+eDP-1   builtin 0x00000000  enabled primary=yes pos=0,0 mode=1920x1080@60.000 scale=1
+-- doctor --latency --secs 10, run 1
+Latency test: 10 s of continuous mouse motion across both screens; configured 1472x920@60 h264_vaapi, stream scale 1
+frames acknowledged by the tablet: 561
+encoder -> tablet screen : p50 53.0 ms   p95 88.9 ms
+capture-ready -> screen  : p50 72.4 ms   p95 91.9 ms   (95 frames with stage timing)
+host stages only         : p50 9.9 ms   p95 18.1 ms
+-- doctor --latency --secs 10, run 2
+Latency test: 10 s of continuous mouse motion across both screens; configured 1472x920@60 h264_vaapi, stream scale 1
+frames acknowledged by the tablet: 564
+encoder -> tablet screen : p50 53.2 ms   p95 85.7 ms
+capture-ready -> screen  : p50 74.6 ms   p95 97.5 ms   (94 frames with stage timing)
+host stages only         : p50 11.8 ms   p95 18.6 ms
+-- doctor --latency --secs 10, run 3
+Latency test: 10 s of continuous mouse motion across both screens; configured 1472x920@60 h264_vaapi, stream scale 1
+frames acknowledged by the tablet: 549
+encoder -> tablet screen : p50 53.0 ms   p95 90.2 ms
+capture-ready -> screen  : p50 74.0 ms   p95 103.3 ms   (93 frames with stage timing)
+host stages only         : p50 11.2 ms   p95 19.3 ms
+-- doctor --latency --sparse --secs 10
+Latency test: 10 s of sparse (one step per 100 ms) mouse motion across both screens; configured 1472x920@60 h264_vaapi, stream scale 1
+frames acknowledged by the tablet: 460
+encoder -> tablet screen : p50 59.2 ms   p95 111.4 ms
+capture-ready -> screen  : p50 80.4 ms   p95 321.7 ms   (104 frames with stage timing)
+host stages only         : p50 15.6 ms   p95 108.7 ms
+-- sweep2.py 16 4 (cursor on the tablet)
+moves sent 2160 step 4 hz 125
+-- tablet cursor layer
+moves 184: gap on arrival p10 8.2, p50 16.4, p90 27.8, max 2263875.0 ms; gap on the computer p10 12.2, p50 16.7, p90 20.8, max 2263875.1 ms; late p10 0.5, p50 4.2, p90 14.5, max 30.6 ms; wait 13.0 ms; refreshes 282, moved the pointer 266, stood still while moving 15; computer gap p90 21.6 ms, catch-up on for 0 moves (record 116)
+moves 47: gap on arrival p10 9.1, p50 23.5, p90 221.4, max 1818.2 ms; gap on the computer p10 12.5, p50 16.9, p90 220.4, max 1817.9 ms; late p10 0.0, p50 1.4, p90 15.6, max 34.0 ms; wait 14.7 ms; refreshes 244, moved the pointer 86, stood still while moving 150; computer gap p90 100.0 ms, catch-up on for 28 moves (record 116)
+moves 36: gap on arrival p10 11.4, p50 18.8, p90 266.2, max 4788.2 ms; gap on the computer p10 13.3, p50 16.7, p90 266.0, max 4789.6 ms; late p10 0.2, p50 1.5, p90 12.1, max 18.4 ms; wait 14.6 ms; refreshes 257, moved the pointer 82, stood still while moving 173; computer gap p90 196.6 ms, catch-up on for 34 moves (record 116)
+moves 47: gap on arrival p10 13.1, p50 18.0, p90 317.8, max 1831.8 ms; gap on the computer p10 15.4, p50 16.8, p90 318.6, max 1832.3 ms; late p10 0.5, p50 1.5, p90 6.6, max 27.5 ms; wait 9.9 ms; refreshes 302, moved the pointer 89, stood still while moving 209; computer gap p90 98.6 ms, catch-up on for 46 moves (record 116)
+moves 52: gap on arrival p10 14.0, p50 17.5, p90 249.5, max 1828.3 ms; gap on the computer p10 15.0, p50 16.9, p90 249.6, max 1826.7 ms; late p10 0.5, p50 1.3, p90 4.5, max 34.6 ms; wait 6.6 ms; refreshes 306, moved the pointer 95, stood still while moving 207; computer gap p90 71.8 ms, catch-up on for 51 moves (record 116)
+moves 43: gap on arrival p10 13.7, p50 19.3, p90 305.5, max 1849.9 ms; gap on the computer p10 15.7, p50 17.5, p90 305.1, max 1817.4 ms; late p10 0.3, p50 1.6, p90 12.6, max 44.2 ms; wait 4.5 ms; refreshes 317, moved the pointer 90, stood still while moving 224; computer gap p90 134.2 ms, catch-up on for 43 moves (record 116)
+moves 34: gap on arrival p10 15.3, p50 16.9, p90 268.5, max 7036.8 ms; gap on the computer p10 15.5, p50 16.7, p90 266.6, max 7045.1 ms; late p10 0.7, p50 1.1, p90 2.6, max 10.1 ms; wait 3.7 ms; refreshes 266, moved the pointer 81, stood still while moving 183; computer gap p90 134.5 ms, catch-up on for 32 moves (record 116)
+moves 44: gap on arrival p10 90.3, p50 101.2, p90 133.0, max 358.4 ms; gap on the computer p10 90.5, p50 100.0, p90 132.9, max 357.3 ms; late p10 0.5, p50 1.7, p90 3.2, max 5.7 ms; wait 3.6 ms; refreshes 452, moved the pointer 346, stood still while moving 106; computer gap p90 112.4 ms, catch-up on for 44 moves (record 116)
+moves 38: gap on arrival p10 63.9, p50 99.6, p90 253.9, max 8154.4 ms; gap on the computer p10 60.4, p50 99.4, p90 254.6, max 8153.9 ms; late p10 0.5, p50 1.1, p90 2.7, max 6.5 ms; wait 2.8 ms; refreshes 389, moved the pointer 295, stood still while moving 93; computer gap p90 132.9 ms, catch-up on for 36 moves (record 116)
+moves 236: gap on arrival p10 9.9, p50 16.6, p90 24.0, max 541.9 ms; gap on the computer p10 14.4, p50 16.7, p90 19.2, max 549.5 ms; late p10 0.6, p50 2.6, p90 15.4, max 35.5 ms; wait 16.8 ms; refreshes 431, moved the pointer 343, stood still while moving 86; computer gap p90 19.0 ms, catch-up on for 57 moves (record 116)
+moves 298: gap on arrival p10 8.9, p50 16.7, p90 25.0, max 44.1 ms; gap on the computer p10 14.8, p50 16.7, p90 19.1, max 44.0 ms; late p10 0.6, p50 4.0, p90 15.9, max 43.2 ms; wait 16.7 ms; refreshes 452, moved the pointer 439, stood still while moving 13; computer gap p90 19.2 ms, catch-up on for 0 moves (record 116)
+moves 265: gap on arrival p10 8.3, p50 17.4, p90 30.0, max 120.3 ms; gap on the computer p10 13.9, p50 16.7, p90 21.7, max 125.7 ms; late p10 0.8, p50 5.8, p90 17.4, max 41.7 ms; wait 17.7 ms; refreshes 450, moved the pointer 428, stood still while moving 22; computer gap p90 46.1 ms, catch-up on for 17 moves (record 116)
+-- daemon journal (uscreen)
+  req→ready: 116.0/212.7ms | grab: 0.1/0.2ms | conv: 0.4/0.7ms | fifo: 9.2/17.9ms | encode: 0.0/0.2ms | host: 9.8/18.3ms | TRUE E2E: 73.5ms (p95 95.3ms)
+[evdi-helper] 8.6 grabs/s (total 555149), mode:1 dpms:1 pending:1
+  req→ready: 115.7/204.1ms | grab: 0.1/0.2ms | conv: 0.3/0.5ms | fifo: 9.4/16.3ms | encode: 0.0/0.2ms | host: 9.9/16.6ms | TRUE E2E: 72.4ms (p95 94.8ms)
+[evdi-helper] 9.0 grabs/s (total 555194), mode:1 dpms:1 pending:1
+  req→ready: 81.0/214.0ms | grab: 0.1/0.2ms | conv: 0.3/0.6ms | fifo: 11.8/19.5ms | encode: 0.0/0.4ms | host: 12.3/20.0ms | TRUE E2E: 72.4ms (p95 89.8ms)
+[evdi-helper] 10.0 grabs/s (total 555244), mode:1 dpms:1 pending:1
+  req→ready: 124.0/212.8ms | grab: 0.2/0.2ms | conv: 0.5/0.9ms | fifo: 8.8/18.9ms | encode: 0.0/0.4ms | host: 9.7/19.5ms | TRUE E2E: 73.0ms (p95 92.3ms)
+[evdi-helper] 8.4 grabs/s (total 555286), mode:1 dpms:1 pending:1
+  req→ready: 101.0/213.4ms | grab: 0.1/0.2ms | conv: 0.4/0.9ms | fifo: 10.6/18.1ms | encode: 0.0/0.3ms | host: 11.2/18.6ms | TRUE E2E: 75.3ms (p95 91.3ms)
+[evdi-helper] 9.2 grabs/s (total 555332), mode:1 dpms:1 pending:1
+  req→ready: 102.0/211.2ms | grab: 0.1/0.2ms | conv: 0.4/0.8ms | fifo: 12.3/18.0ms | encode: 0.0/0.1ms | host: 12.6/18.6ms | TRUE E2E: 74.6ms (p95 125.1ms)
+[evdi-helper] 9.6 grabs/s (total 555380), mode:1 dpms:1 pending:1
+  req→ready: 103.3/216.7ms | grab: 0.1/0.2ms | conv: 0.3/0.7ms | fifo: 10.1/17.2ms | encode: 0.0/0.1ms | host: 10.7/17.7ms | TRUE E2E: 72.2ms (p95 87.7ms)
+[evdi-helper] 9.4 grabs/s (total 555427), mode:1 dpms:1 pending:1
+  req→ready: 97.5/212.7ms | grab: 0.1/0.2ms | conv: 0.4/0.8ms | fifo: 11.2/18.2ms | encode: 0.0/0.3ms | host: 11.8/18.9ms | TRUE E2E: 73.8ms (p95 86.9ms)
+[evdi-helper] 9.8 grabs/s (total 555476), mode:1 dpms:1 pending:1
+  req→ready: 94.8/214.1ms | grab: 0.1/0.3ms | conv: 0.3/0.7ms | fifo: 11.0/18.4ms | encode: 0.0/0.2ms | host: 11.5/19.4ms | TRUE E2E: 75.7ms (p95 107.7ms)
+[evdi-helper] 9.2 grabs/s (total 555522), mode:1 dpms:1 pending:1
+  req→ready: 48.2/224.0ms | grab: 0.6/1.0ms | conv: 2.3/5.3ms | fifo: 28.0/51.1ms | encode: 0.2/0.6ms | host: 31.9/55.9ms | TRUE E2E: 138.6ms (p95 160.0ms)
+[evdi-helper] 12.0 grabs/s (total 555582), mode:1 dpms:1 pending:1
+  req→ready: 62.0/217.5ms | grab: 0.1/0.2ms | conv: 0.4/0.9ms | fifo: 13.6/22.7ms | encode: 0.0/0.3ms | host: 14.1/23.5ms | TRUE E2E: 72.9ms (p95 101.0ms)
+[evdi-helper] 10.2 grabs/s (total 555633), mode:1 dpms:1 pending:1
+  req→ready: 39.8/252.6ms | grab: 0.3/0.6ms | conv: 0.9/1.7ms | fifo: 17.1/115.3ms | encode: 0.1/0.4ms | host: 18.0/117.9ms | TRUE E2E: 89.1ms (p95 356.0ms)
+[evdi-helper] 10.6 grabs/s (total 555686), mode:1 dpms:1 pending:1
+  req→ready: 41.9/208.1ms | grab: 0.2/0.2ms | conv: 0.4/0.9ms | fifo: 10.2/18.5ms | encode: 0.0/0.2ms | host: 10.9/19.1ms | TRUE E2E: 73.9ms (p95 95.5ms)
+[evdi-helper] 11.0 grabs/s (total 555741), mode:1 dpms:1 pending:1
+2026-12-24T17:16:57.642375Z  WARN uscreen::net::pairing: 277: No wireless debugging port answered for <tablet> at <ip>. On the tablet: Settings > Developer options > Wireless debugging, turn it on and allow this network ("Always allow on this network"). If this computer was never allowed over USB, pair it there with a code.
+  req→ready: 119.4/217.5ms | grab: 0.1/0.2ms | conv: 0.3/0.5ms | fifo: 10.8/18.3ms | encode: 0.0/0.1ms | host: 11.3/18.7ms | TRUE E2E: 73.0ms (p95 81.8ms)
+[evdi-helper] 8.6 grabs/s (total 555784), mode:1 dpms:1 pending:1
+  req→ready: 112.9/214.0ms | grab: 0.1/0.2ms | conv: 0.3/0.5ms | fifo: 9.2/16.9ms | encode: 0.0/0.3ms | host: 9.6/17.5ms | TRUE E2E: 74.0ms (p95 82.2ms)
+[evdi-helper] 9.4 grabs/s (total 555831), mode:1 dpms:1 pending:1
+  req→ready: 82.7/205.3ms | grab: 0.1/0.2ms | conv: 0.4/0.9ms | fifo: 10.6/19.0ms | encode: 0.0/0.3ms | host: 11.6/19.6ms | TRUE E2E: 73.5ms (p95 97.1ms)
+[evdi-helper] 9.6 grabs/s (total 555879), mode:1 dpms:1 pending:1
+  req→ready: 98.5/217.9ms | grab: 0.2/1.2ms | conv: 0.5/5.4ms | fifo: 13.8/37.4ms | encode: 0.0/0.4ms | host: 14.2/43.5ms | TRUE E2E: 85.2ms (p95 143.7ms)
+[evdi-helper] 9.0 grabs/s (total 555924), mode:1 dpms:1 pending:1
+  req→ready: 54.1/242.7ms | grab: 1.0/2.1ms | conv: 5.3/14.9ms | fifo: 35.1/62.7ms | encode: 0.4/5.4ms | host: 46.7/90.6ms | TRUE E2E: 163.1ms (p95 224.4ms)
+[evdi-helper] 12.4 grabs/s (total 555986), mode:1 dpms:1 pending:1
+  req→ready: 42.4/315.6ms | grab: 0.3/1.1ms | conv: 0.9/4.9ms | fifo: 19.3/143.6ms | encode: 0.1/0.6ms | host: 21.4/146.5ms | TRUE E2E: 103.2ms (p95 377.8ms)
+[evdi-helper] 8.0 grabs/s (total 556026), mode:1 dpms:1 pending:1
+load after: 7.27, 8.04, 8.11

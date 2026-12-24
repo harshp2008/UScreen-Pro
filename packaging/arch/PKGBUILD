@@ -1,21 +1,27 @@
-# Maintainer: majmichu1
-pkgname=uscreen
-pkgver=1.2.12
+# Maintainer: Harsh Patel <69468393+harshp2008@users.noreply.github.com>
+# Based on UScreen by majmichu1 (https://github.com/majmichu1/UScreen), MIT
+pkgname=uscreen-pro
+pkgver=1.3.0alpha1
+# The release tag's spelling. pkgver cannot hold a "-", and written this way it sorts below 1.3.0.
+_tagver=1.3.0-alpha.1
 pkgrel=1
-pkgdesc="Use an Android tablet as a USB second display and graphics tablet (KDE Wayland)"
+pkgdesc="Use an Android tablet as a USB second display and graphics tablet (GNOME Wayland)"
 arch=('x86_64')
 url="https://github.com/harshp2008/UScreen-Pro"
 license=('MIT')
-depends=('evdi-dkms' 'ffmpeg' 'android-tools' 'gtk4')
+depends=('evdi-dkms' 'ffmpeg' 'android-tools' 'gtk4' 'webkit2gtk-4.1' 'libva')
+# The same files as the package named uscreen (the original UScreen, or a UScreen Pro build from before 1.3.0).
+conflicts=('uscreen')
+replaces=('uscreen')
 makedepends=('cargo' 'gcc' 'pkgconf' 'libdrm' 'nodejs' 'npm')
 install=uscreen.install
 _evdi=v1.15.0
-source=("$pkgname-$pkgver.tar.gz::https://github.com/harshp2008/UScreen-Pro/archive/refs/tags/v$pkgver.tar.gz"
+source=("$pkgname-$pkgver.tar.gz::https://github.com/harshp2008/UScreen-Pro/archive/refs/tags/v$_tagver.tar.gz"
         "evdi-$_evdi.tar.gz::https://github.com/DisplayLink/evdi/archive/refs/tags/$_evdi.tar.gz")
 sha256sums=('SKIP' 'SKIP')
 
 build() {
-  cd "UScreen-$pkgver"
+  cd "UScreen-Pro-$_tagver"
   cargo build --release --locked --manifest-path host/Cargo.toml
   cargo build --release --locked --manifest-path menu/Cargo.toml
   (cd uscreen-pro-gui && npm ci && npm run tauri build -- --no-bundle)
@@ -23,11 +29,12 @@ build() {
   # so the only thing the system must provide is the evdi kernel module.
   make -C "$srcdir/evdi-${_evdi#v}/library"
   gcc -O3 -Ihost/evdi -o host/evdi/evdi_helper host/evdi/evdi_helper.c \
-      -L"$srcdir/evdi-${_evdi#v}/library" -levdi -lpthread -Wl,-rpath,'$ORIGIN'
+      -L"$srcdir/evdi-${_evdi#v}/library" -levdi -lpthread -lX11 -lXrandr -Wl,-rpath,'$ORIGIN' \
+      $(pkg-config --cflags --libs libavcodec libavutil libva 2>/dev/null || echo -DUSCREEN_NO_HELPER_ENCODE)
 }
 
 package() {
-  cd "UScreen-$pkgver"
+  cd "UScreen-Pro-$_tagver"
   install -Dm755 target/release/uscreen     "$pkgdir/usr/bin/uscreen"
   install -Dm755 target/release/uscreen-menu "$pkgdir/usr/bin/uscreen-menu"
   install -Dm755 target/release/uscreen-pro-gui "$pkgdir/usr/bin/uscreen-pro-gui"

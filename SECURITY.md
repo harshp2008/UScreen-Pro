@@ -41,7 +41,7 @@ The daemon itself never runs as root and needs no capabilities.
 ```bash
 systemctl --user disable --now uscreen 2>/dev/null
 # package installs:
-sudo apt remove uscreen      # or: sudo dnf remove uscreen / sudo zypper rm uscreen / sudo pacman -R uscreen
+sudo apt remove uscreen-pro  # or: sudo dnf remove uscreen-pro / sudo zypper rm uscreen-pro / sudo pacman -R uscreen-pro
 # script installs:
 rm -f ~/.local/bin/uscreen ~/.local/bin/uscreen-pro-gui ~/.local/bin/uscreen-menu ~/.local/bin/evdi_helper ~/.local/bin/libevdi.so.1*
 rm -f ~/.config/systemd/user/uscreen.service ~/.local/share/applications/uscreen.desktop

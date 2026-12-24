@@ -1,0 +1,30 @@
+== new 45bf02d, quiet attempt, 2026-12-25 00:10:32
+helper: nice 5, 60 fps asked, mode 1472x920@60
+frames encoded/s: 50.6
+frames shown by the tablet/s: 50.6
+new desktop pictures grabbed/s: 19.2
+cpu: load 2.73 3.15 4.27, all cores busy 10%
+helper cpu: 12% of one core; daemon: 1%
+gpu: busy 94% (not in RC6), median clock 450 MHz
+power profile: performance; busiest: rustc 100% (nice 10), java 30.4% (nice 10), chrome 20.7% (nice 0), evdi_helper 17.2% (nice 5), 
+Starting: Intent { cmp=com.uscreen/.MainActivity }
+  INFO uscreen::capture::latency: 271:   of which tablet decode+render p50 15.6ms  p95 19.8ms  → wire ~5.9ms
+== 18 Dec build (686a829), quiet attempt, 2026-12-25 00:12:19
+helper: nice 5, 60 fps asked, mode 1472x920@60
+frames encoded/s: 51.4
+frames shown by the tablet/s: 51.4
+new desktop pictures grabbed/s: 38.8
+cpu: load 3.13 3.12 4.14, all cores busy 8%
+helper cpu: 13% of one core; daemon: 1%
+gpu: busy 99% (not in RC6), median clock 400 MHz
+power profile: performance; busiest: java 29.9% (nice 10), chrome 20.6% (nice 0), evdi_helper 17.2% (nice 5), gnome-shell 16.3% (nice 0), 
+Starting: Intent { cmp=com.harshp2008.uscreenpro/com.uscreen.MainActivity }
+== new 45bf02d, 90 fps setting, 2026-12-25 00:14:20
+helper: nice 5, 90 fps asked, mode 1472x920@90
+frames encoded/s: 74.4
+frames shown by the tablet/s: 74.6
+new desktop pictures grabbed/s: 33.8
+cpu: load 2.89 2.97 3.95, all cores busy 8%
+helper cpu: 16% of one core; daemon: 2%
+gpu: busy 90% (not in RC6), median clock 600 MHz
+power profile: performance; busiest: java 29.4% (nice 10), chrome 20.5% (nice 0), gnome-shell 20.5% (nice 19), ibus-extension- 19.0% (nice 19), 

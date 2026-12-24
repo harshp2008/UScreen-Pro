@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 if [ "$1" = "configure" ]; then
+    # Two capture helpers are shipped. The one with its own encoder lags less but needs
+    # FFmpeg 6 libraries (Ubuntu 24.04 has them); use it wherever it loads.
+    helper=evdi_helper-vaapi
+    if ! libs=$(ldd /usr/lib/uscreen/$helper 2>&1) || echo "$libs" | grep -q "not found"; then
+        helper=evdi_helper-portable
+    fi
+    ln -sfn $helper /usr/lib/uscreen/evdi_helper
+
     # initial_device_count is only read when evdi loads. Reload it so a
     # device exists now, not only after the next reboot.
     if lsmod | grep -q '^evdi'; then

@@ -3,10 +3,10 @@
 
 use super::*;
 
-/// Determine whether the UScreen client process (`com.uscreen`) is currently running on the device.
+/// Determine whether the UScreen client process ([`APP_PACKAGE`]) is currently running on the device.
 pub async fn app_running(serial: &str) -> Option<bool> {
     let out = Command::new("adb")
-        .args(["-s", serial, "shell", "pidof", "com.uscreen"])
+        .args(["-s", serial, "shell", "pidof", APP_PACKAGE])
         .output()
         .await
         .ok()?;
@@ -45,7 +45,7 @@ impl ScreenState {
             if line.contains("isKeyguardShowing=true") {
                 s.keyguard = true;
             } else if let Some(rest) = line.strip_prefix("mCurrentFocus=") {
-                // `Window{4f60b6d u0 com.uscreen/com.uscreen.MainActivity}`
+                // `Window{4f60b6d u0 com.harshp2008.uscreenpro/com.uscreen.MainActivity}`
                 s.focus = rest
                     .split_whitespace()
                     .find_map(|w| w.split('/').next().filter(|_| w.contains('/')))
@@ -67,7 +67,7 @@ impl ScreenState {
         }
         match (&self.focus, &self.launcher) {
             (Some(f), Some(l)) if f == l => true,
-            (Some(f), _) => f == "com.uscreen",
+            (Some(f), _) => f == APP_PACKAGE,
             _ => false,
         }
     }
@@ -176,12 +176,17 @@ pub async fn on_tablet_connected(
 
 /// Launch or front the UScreen Android client application, passing the security token and port parameters.
 pub async fn launch_app(serial: &str, token: Option<&str>, video_port: u16, input_port: u16) {
+    // Record 111: the device decides. No `am start` on a device that asked to be left alone
+    // (Disconnect) or that waits for its user to tap Connect (auto-connect off).
+    if !crate::net::consent::query(serial).await.permits() {
+        return;
+    }
     if let Ok(mut m) = reopen_marks().lock() {
         m.remove(serial);
     }
     let mut cmd = format!(
-        "am start -n com.uscreen/.MainActivity --ei video_port {} --ei input_port {}",
-        video_port, input_port
+        "am start -n {} --ei video_port {} --ei input_port {}",
+        APP_ACTIVITY, video_port, input_port
     );
     if let Some(t) = token {
         cmd.push_str(" --es token ");

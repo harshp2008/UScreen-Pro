@@ -83,6 +83,10 @@ pub struct FileConfig {
     /// installed by the daemon; updating stays with you or your package
     /// manager. One HTTPS request a day to api.github.com.
     pub check_updates: bool,
+    /// Warn on the desktop when memory stays nearly full for 10 s, naming the
+    /// three apps using the most (record 124). Reads /proc/pressure every 2 s;
+    /// never closes or changes anything. Off: no warning.
+    pub memory_watchdog: bool,
     /// How many tablets may be attached at once, each as its own virtual
     /// screen. Needs that many EVDI devices: the installer sets
     /// initial_device_count to match. 1 keeps everything exactly as before.
@@ -140,6 +144,14 @@ pub struct FileConfig {
     /// Automatically enable Wi-Fi ADB when a device is plugged in via USB.
     #[serde(default = "default_true")]
     pub auto_enable_wifi_adb: bool,
+    /// Seamless USB / Wi-Fi handover (record 109). On by default; `false` turns it off.
+    /// While a tablet is on USB, keep a standby Wi-Fi adb link (turning on `adb tcpip 5555` once
+    /// when nothing else gives one), so pulling the cable moves the stream to Wi-Fi in about a
+    /// second. When the active link changes while the old one still works (USB plugged in while
+    /// streaming over Wi-Fi), close the stream and input sockets so the app reconnects over the
+    /// new link instead of staying on the old one.
+    #[serde(default = "default_true")]
+    pub seamless_handover: bool,
     /// Stream any device that shows up on adb, and save a profile for it. Off by default: a
     /// device is paired explicitly (GUI "Add device"), which creates its `[tablets.<serial>]`
     /// entry. Until then it is a "new device" and the daemon leaves it alone.
@@ -262,6 +274,7 @@ impl Default for FileConfig {
             ten_bit: false,
             require_token: true,
             check_updates: true,
+            memory_watchdog: true,
             max_tablets: 1,
             wifi_address: String::new(),
             vaapi_device: String::new(),
@@ -278,6 +291,7 @@ impl Default for FileConfig {
             locked_apps: Vec::new(),
             allow_legacy_fallback: false,
             auto_enable_wifi_adb: true,
+            seamless_handover: true,
             auto_pair_new_devices: false,
             input_mode: Some(InputMode::Display),
             touchpad_mode: false,

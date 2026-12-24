@@ -22,6 +22,18 @@ else
     export GIT_VERSION_STRING="${GIT_HASH}"
 fi
 
+# Start a long-lived program without this script's other open files. The app outlives the build: left open in it, a
+# lock the caller took with `flock ... ./build-all.sh` stays held for as long as the app runs.
+launch_detached() {
+    (
+        for f in /proc/"$BASHPID"/fd/*; do
+            n=${f##*/}
+            if [ "$n" -gt 2 ] && [ "$n" -ne 255 ]; then { exec {n}>&-; } 2>/dev/null || true; fi
+        done
+        exec setsid nohup "$@" >/dev/null 2>&1
+    ) &
+}
+
 echo "=========================================================="
 echo "  UScreen Pro Master Unified Build Pipeline"
 echo "  Version Stamp: ${GIT_VERSION_STRING}"
@@ -96,7 +108,9 @@ echo "==> [3/4] Building UScreen Pro Tauri 2.0 Frontend (npm run tauri build)...
 
 TAURI_SRC="target/release/uscreen-pro-gui"
 if [ -f "$TAURI_SRC" ]; then
-    pkill -f uscreen-pro-gui 2>/dev/null || true
+    # Exact process name only (-x). "-f" searches whole command lines, so it also kills any shell, editor or
+    # agent that merely mentions the name (experiments_and_findings/128).
+    pkill -x uscreen-pro-gui 2>/dev/null || true
     cp --remove-destination "$TAURI_SRC" "$DIST_DIR/uscreen-pro-gui"
     echo "  ✓ Tauri Desktop App copied -> $DIST_DIR/uscreen-pro-gui"
 else
@@ -111,7 +125,7 @@ BIN_DIR="$HOME/.local/bin"
 SHARE_DIR="$HOME/.local/share/uscreen"
 mkdir -p "$BIN_DIR" "$SHARE_DIR"
 
-pkill -9 -f uscreen-pro-gui 2>/dev/null || true
+pkill -9 -x uscreen-pro-gui 2>/dev/null || true
 sleep 0.5
 
 cp --remove-destination "$DIST_DIR/uscreen-pro-gui" "$BIN_DIR/uscreen-pro-gui"
@@ -161,7 +175,7 @@ if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
     eval "$(systemctl --user show-environment 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)=' | sed 's/^/export /')"
 fi
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-    nohup setsid "$BIN_DIR/uscreen-pro-gui" >/dev/null 2>&1 &
+    launch_detached "$BIN_DIR/uscreen-pro-gui"
     sleep 2
     if pgrep -x uscreen-pro-gui >/dev/null; then echo "  ✓ UScreen Pro reopened"; else echo "  ! UScreen Pro did not reopen; start it from the app grid" >&2; fi
 fi
@@ -208,7 +222,8 @@ if command -v adb >/dev/null 2>&1 && systemctl --user is-active --quiet uscreen.
     for serial in $(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}'); do
         ver=""
         for _ in $(seq 1 45); do
-            ver=$(adb -s "$serial" shell dumpsys package com.uscreen 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r')
+            ver=$(adb -s "$serial" shell dumpsys package com.harshp2008.uscreenpro 2>/dev/null | awk -F= '/versionName=/{print $2; exit}' | tr -d '\r')
+            ver=${ver##*+} # versionName is <release>+<commit>
             [ "$ver" = "$GIT_VERSION_STRING" ] && break
             sleep 2
         done

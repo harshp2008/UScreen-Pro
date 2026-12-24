@@ -75,6 +75,11 @@ class Prefs(context: Context) {
         const val TRANSPORT_AUTO = 0
         const val TRANSPORT_USB = 1
         const val TRANSPORT_WIFI = 2
+
+        /** Values of [linkChangeStyle]: what shows when the stream moves between USB and Wi-Fi (record 113). */
+        const val LINK_CHANGE_NOTICE = 0
+        const val LINK_CHANGE_SCREEN = 1
+        const val LINK_CHANGE_NONE = 2
     }
 
     /** The host sent "unpaired" (Forget Device); cleared when the host greets this app again. */
@@ -95,6 +100,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("touch_on_lock_screen", false)
         set(v) = sp.edit().putBoolean("touch_on_lock_screen", v).apply()
 
+    /** Small notice (default), short switch screen, or nothing when the link changes (record 113). */
+    var linkChangeStyle: Int
+        get() = sp.getInt("link_change_style", LINK_CHANGE_NOTICE)
+        set(v) = sp.edit().putInt("link_change_style", v).apply()
+
     var preferredTransport: Int
         get() = sp.getInt("preferred_transport", TRANSPORT_AUTO)
         set(v) = sp.edit().putInt("preferred_transport", v).apply()
@@ -107,6 +117,11 @@ class Prefs(context: Context) {
     var fps: Int
         get() = sp.getInt("fps", DEFAULT_FPS)
         set(v) = sp.edit().putInt("fps", v).apply()
+
+    /** Sharpen the picture when the computer sends fewer pixels than this screen has (record 119). */
+    var sharpenUpscale: Boolean
+        get() = sp.getBoolean("sharpen_upscale", true)
+        set(v) = sp.edit().putBoolean("sharpen_upscale", v).apply()
 
     var showStats: Boolean
         get() = sp.getBoolean("show_stats", false)
@@ -197,6 +212,38 @@ class Prefs(context: Context) {
     var keepConnectedInBackground: Boolean
         get() = sp.getBoolean("keep_connected_in_background", false)
         set(v) = sp.edit().putBoolean("keep_connected_in_background", v).apply()
+
+    // ---- Record 111: this device decides (see LinkConsent) ------------------------------------
+
+    /** On: a paired computer may start a display here by itself. Off: it asks with a notification first. */
+    var autoConnect: Boolean
+        get() = sp.getBoolean("auto_connect", true)
+        set(v) = sp.edit().putBoolean("auto_connect", v).apply()
+
+    /** Set by Disconnect; cleared when the user opens the app here. While set, the computer leaves the device alone. */
+    var linkStopped: Boolean
+        get() = sp.getBoolean("link_stopped", false)
+        set(v) = sp.edit().putBoolean("link_stopped", v).apply()
+
+    /** Boot time (seconds) at which Connect was tapped; valid until the device restarts. 0 = none. */
+    var linkAllowedBootSecs: Long
+        get() = sp.getLong("link_allowed_boot_secs", 0L)
+        set(v) = sp.edit().putLong("link_allowed_boot_secs", v).apply()
+
+    /** No new Connect notification before this time (ms), after Not now. */
+    var linkNotNowUntil: Long
+        get() = sp.getLong("link_not_now_until", 0L)
+        set(v) = sp.edit().putLong("link_not_now_until", v).apply()
+
+    /** When the last Connect notification was posted (ms). */
+    var linkLastAskAt: Long
+        get() = sp.getLong("link_last_ask_at", 0L)
+        set(v) = sp.edit().putLong("link_last_ask_at", v).apply()
+
+    /** The computer's name as it last reported it, for notifications. */
+    var lastHostName: String?
+        get() = sp.getString("last_host_name", null)
+        set(v) = sp.edit().putString("last_host_name", v).apply()
 
     /**
      * Keep virtual display active and awake when the physical device is locked.
