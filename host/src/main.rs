@@ -20,8 +20,8 @@ use anyhow::Result;
 use clap::Parser;
 use tracing::info;
 
-use cli::commands::{list_displays, show_status, stop_daemon};
-use cli::{Cli, Commands};
+use cli::commands::{list_displays, reset_primary, show_status, stop_daemon};
+use cli::{Cli, Commands, DisplayAction};
 use config::handler::client_control_cmd;
 use daemon::run_daemon;
 
@@ -77,6 +77,9 @@ async fn main() -> Result<()> {
             client_control_cmd(&format!("RESUME {}", serial)).await?
         }
         Some(Commands::ListDisplays) => list_displays().await?,
+        Some(Commands::Display {
+            action: DisplayAction::ResetPrimary { if_tablet },
+        }) => reset_primary(*if_tablet).await?,
         Some(Commands::Wifi { off }) => net::adb::setup_wifi(*off).await?,
         Some(Commands::Doctor {
             latency: true,

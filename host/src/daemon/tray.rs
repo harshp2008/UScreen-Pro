@@ -54,6 +54,8 @@ pub struct TrayMode {
 pub enum TrayRequest {
     Mode(InputMode),
     PenStyle(String),
+    /// Make the laptop's own screen the main screen (GNOME only).
+    LaptopMain,
 }
 
 /// The three modes in the order the menu lists them.
@@ -257,6 +259,21 @@ impl Tray for UScreenTray {
             }
             .into(),
         );
+        // Record 128: Super+P can leave the tablet as the main screen; this puts the top bar back on the laptop.
+        if crate::desktop::gnome::display::active() {
+            items.push(MenuItem::Separator);
+            items.push(
+                StandardItem {
+                    label: "Make laptop the main screen".into(),
+                    icon_name: "computer".into(),
+                    activate: Box::new(|t: &mut Self| {
+                        let _ = t.mode_request_tx.send(TrayRequest::LaptopMain);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
         items.extend([
             MenuItem::Separator,
             StandardItem {

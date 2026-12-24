@@ -22,6 +22,7 @@ pub fn run() {
             config::get_config,
             display::display_auto_percent,
             display::dynamic_pen_available,
+            display::make_laptop_primary,
             config::save_config,
             config::save_device_profile,
             config::save_curve_presets,

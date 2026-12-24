@@ -22,6 +22,7 @@ One page for each command of `uscreen`. The exact options of each are on the [CL
 | [`uscreen toggle-tablet`](/UScreen-Pro/commands/toggle-tablet/) | Flip the pen route |
 | [`uscreen debug-dump`](/UScreen-Pro/commands/debug-dump/) | Write the pen recorder |
 | [`uscreen reset-guard`](/UScreen-Pro/commands/reset-guard/) | Clear the safety record |
+| [`uscreen display reset-primary`](/UScreen-Pro/commands/display/) | Make the laptop's screen the main screen again |
 | [`uscreen tune`](/UScreen-Pro/commands/tune/) | Measure and pick the best encoder settings |
 
 No command is the same as `start`.

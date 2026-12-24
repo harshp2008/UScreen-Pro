@@ -2,8 +2,9 @@
  * The global Settings page: the defaults every device inherits. Presentational; state arrives as props from App.tsx.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Laptop } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Segmented, Select, TextInput } from "../components/ui/controls";
 import { PageHeader, QualityRow, Section, SettingRow, SliderRow, SwitchRow, Tabs } from "../components/ui/layout";
@@ -33,6 +34,11 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
   /* The tab and the mode being viewed are only view state: clicking them never changes a setting. */
   const [tab, setTab] = useState("general");
   const [viewMode, setViewMode] = useState<InputMode>(c.input_mode);
+  /* "Make laptop the main screen" talks to Mutter, so it is offered on GNOME Wayland only. */
+  const [gnome, setGnome] = useState(false);
+  useEffect(() => {
+    invoke<boolean>("dynamic_pen_available").then(setGnome).catch(() => setGnome(false));
+  }, []);
   const modeOptions = INPUT_MODES.map((o) => {
     const name = modeLabel(o.value, c.stylus_style);
     return { ...o, label: o.value === c.input_mode ? `${name} · Default` : name };
@@ -167,6 +173,27 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
             )}
           </Section>
           <Section title="Display and layout">
+            {gnome && (
+              <SettingRow
+                label="Main screen"
+                tip="Super+P can leave the tablet as the main screen, with the top bar and dock on it. This puts them back on the laptop's own screen, switching it on if it is off."
+              >
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      toast.success(await invoke<string>("make_laptop_primary"));
+                    } catch (e) {
+                      toast.error(String(e));
+                    }
+                  }}
+                >
+                  <Laptop />
+                  Make laptop the main screen
+                </Button>
+              </SettingRow>
+            )}
             <SwitchRow
               label="Use Software Mouse Cursor (Slower, more compatible)"
               tip="Draw the cursor in software. Slower; use it on KDE, Sway or if the cursor misbehaves."

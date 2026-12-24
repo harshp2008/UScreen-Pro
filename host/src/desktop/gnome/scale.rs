@@ -10,7 +10,7 @@
 //! Percent 0 means "leave it to GNOME": the monitor's preferred scale is applied, which also undoes an earlier custom value.
 // PLATFORM(gnome): interface scale through Mutter ApplyMonitorsConfig (busctl), as a temporary layout
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tracing::{info, warn};
 
 /// One logical monitor of the layout: where it sits, its scale, and the physical monitors (connector, mode id) it shows.
@@ -42,8 +42,32 @@ pub struct State {
     pub logical: Vec<Logical>,
     /// connector -> (vendor, product, serial of the monitor)
     pub ids: HashMap<String, [String; 3]>,
-    /// connector -> (current mode id, what it offers)
+    /// connector -> (current mode id, what it offers). A monitor that is off has its preferred mode here.
     pub modes: HashMap<String, (String, ModeInfo)>,
+    /// Connectors Mutter marks as the built-in panel.
+    pub builtin: HashSet<String>,
+    /// Whether positions are in logical pixels (mode size divided by scale) or in physical pixels.
+    pub logical_layout: bool,
+}
+
+impl State {
+    /// How wide a screen of `mode_width` pixels at `scale` is in the layout's coordinates.
+    pub fn layout_width(&self, mode_width: f64, scale: f64) -> i32 {
+        if self.logical_layout {
+            (mode_width / scale).round() as i32
+        } else {
+            mode_width as i32
+        }
+    }
+}
+
+/// A boolean property of Mutter's `a{sv}` in busctl's JSON form.
+fn flag(props: Option<&serde_json::Value>, name: &str) -> bool {
+    props
+        .and_then(|p| p.get(name))
+        .and_then(|c| c.get("data").or(Some(c)))
+        .and_then(|b| b.as_bool())
+        .unwrap_or(false)
 }
 
 /// Read `GetCurrentState` in busctl's JSON form: `[serial, monitors, logical monitors, props]`, where a monitor is
@@ -55,22 +79,22 @@ pub fn parse_state(json: &str) -> Option<State> {
     let serial = data.first()?.as_u64()? as u32;
     let mut ids = HashMap::new();
     let mut modes = HashMap::new();
+    let mut builtin = HashSet::new();
     for m in data.get(1)?.as_array()? {
         let id = m.get(0)?.as_array()?;
         let connector = id.first()?.as_str()?.to_string();
         let s = |i: usize| id.get(i)?.as_str().map(str::to_string);
         ids.insert(connector.clone(), [s(1)?, s(2)?, s(3)?]);
+        if flag(m.get(2), "is-builtin") {
+            builtin.insert(connector.clone());
+        }
         let list = m.get(1)?.as_array()?;
+        // A monitor that is switched off (the laptop panel after Super+P "External only") has no current mode.
         let current = list
             .iter()
-            .find(|mode| {
-                mode.get(6)
-                    .and_then(|p| p.get("is-current"))
-                    .and_then(|c| c.get("data").or(Some(c)))
-                    .and_then(|b| b.as_bool())
-                    .unwrap_or(false)
-            })
-            .or(if list.len() == 1 { list.first() } else { None })?;
+            .find(|mode| flag(mode.get(6), "is-current"))
+            .or_else(|| list.iter().find(|mode| flag(mode.get(6), "is-preferred")))
+            .or_else(|| list.first())?;
         let mode_id = current.get(0)?.as_str()?.to_string();
         modes.insert(
             connector,
@@ -106,11 +130,20 @@ pub fn parse_state(json: &str) -> Option<State> {
             monitors,
         });
     }
+    // Mutter's layout-mode: 1 is logical, 2 is physical. Absent means logical (Wayland with scaling).
+    let logical_layout = data
+        .get(3)
+        .and_then(|p| p.get("layout-mode"))
+        .and_then(|c| c.get("data").or(Some(c)))
+        .and_then(|n| n.as_u64())
+        != Some(2);
     Some(State {
         serial,
         logical,
         ids,
         modes,
+        builtin,
+        logical_layout,
     })
 }
 

@@ -163,6 +163,7 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | Feature | What it does | Where | Status |
 |---|---|---|---|
 | **Compositor safety guard** | The virtual monitor is not created until the compositor is up and idle; hotplugs are rate-limited; a stalled compositor is detected; a boot-loop guard stops the display from starting after an unclean end. `uscreen reset-guard` clears it | `daemon/guard/` | run |
+| **Main screen back to the laptop** | When a tablet disconnects or the daemon stops while the tablet is the main or only screen (GNOME's Super+P), the laptop's screen becomes the main one again; also `uscreen display reset-primary`, the tray and the settings window | `daemon/main_screen.rs`, `desktop/gnome/primary.rs` | tests, incl. a headless Mutter |
 | **Freeze fixes on Intel** | A DRM race between EVDI and i915 that froze the desktop on plug-in was traced and prevented (module load order, udev rule) | experiments 2 and 56 | run |
 | **`uscreen doctor`** | One command checks the machine, the tablet, the display and the settings, and gives a hint for each failure | `cli/doctor/` | inherited, extended |
 | **`uscreen check-encoder`** | Tells whether an encoder can really encode a frame | `capture/encoders.rs` | run |

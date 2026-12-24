@@ -1,4 +1,5 @@
-//! What the desktop says about the virtual displays, for the Interface size setting.
+//! What the desktop says about the virtual displays, for the Interface size setting, and the "Make laptop the main
+//! screen" action.
 
 /// The scale GNOME would pick on its own for a UScreen virtual display, in percent, so "Custom" can start where "Automatic" already is
 /// and picking it changes nothing on screen. [width] and [height] (a device's panel size, if known) pick the display with that mode;
@@ -47,6 +48,25 @@ pub async fn display_auto_percent(width: Option<u32>, height: Option<u32>) -> Op
         .await
         .ok()?;
     auto_percent_from(&String::from_utf8_lossy(&out.stdout), width, height)
+}
+
+// PLATFORM(gnome): the daemon binary does this through Mutter; it prints a line and does nothing on other desktops
+/// Tauri command: make the laptop's own screen the main screen (top bar and dock) again, switching it on if Super+P
+/// turned it off. Runs `uscreen display reset-primary`, which also works while the daemon is stopped.
+#[tauri::command]
+pub async fn make_laptop_primary() -> Result<String, String> {
+    let bin = crate::daemon::daemon_binary().ok_or("uscreen daemon binary not found")?;
+    let out = tokio::process::Command::new(bin)
+        .args(["display", "reset-primary"])
+        .output()
+        .await
+        .map_err(|e| format!("Failed to run uscreen: {e}"))?;
+    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
+    if out.status.success() {
+        Ok(text(&out.stdout))
+    } else {
+        Err(text(&out.stderr))
+    }
 }
 
 #[cfg(test)]

@@ -83,6 +83,10 @@ Flameshot's GUI is slow to open, or `gnome-screenshot` takes ages, while a table
 
 The compositor-safety guard starts in safe mode after a start that did not end cleanly. Run `uscreen reset-guard`, then restart the daemon.
 
+## The top bar and dock stay on the tablet after Super+P
+
+GNOME's Super+P can make the tablet the main screen, or the only one. UScreen moves the main screen back to the laptop when the tablet disconnects or the daemon stops. To do it at once, while the tablet is still connected, choose **Make laptop the main screen** in the tray menu or the settings window, or run `uscreen display reset-primary` ([what it does](/UScreen-Pro/commands/display/)). If the laptop's screen is off and you cannot reach a terminal there, pressing Super+P again and choosing "Join Displays" or "Built-in Only" also switches it back on.
+
 ## The daemon does not start: `status=203/EXEC`
 
 `systemctl --user status uscreen` showing `status=203/EXEC` means systemd could not find the program

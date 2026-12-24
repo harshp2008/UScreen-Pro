@@ -71,9 +71,17 @@ pub fn parse_pointer(text: &str) -> Option<(i32, i32)> {
     Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
-/// The monitor that is the tablet: the one whose physical size (logical x scale) is the virtual
-/// output's mode, in either orientation. With no size match, the only non-primary monitor.
-pub fn tablet_monitor(monitors: &[Monitor], mode: Option<DetectedMode>) -> Option<Monitor> {
+/// The monitor that is the tablet: the one at `position`, which Mutter gives for the tablet's connector. Without it,
+/// the one whose physical size (logical x scale) is the virtual output's mode, in either orientation, preferring a
+/// non-primary one (the tablet can be the primary monitor, record 128); with no size match, the only non-primary one.
+pub fn tablet_monitor(
+    monitors: &[Monitor],
+    mode: Option<DetectedMode>,
+    position: Option<(i32, i32)>,
+) -> Option<Monitor> {
+    if let Some(hit) = position.and_then(|p| monitors.iter().find(|m| (m.x, m.y) == p)) {
+        return Some(*hit);
+    }
     if let Some(m) = mode {
         let phys = |mon: &Monitor| {
             (
@@ -81,9 +89,13 @@ pub fn tablet_monitor(monitors: &[Monitor], mode: Option<DetectedMode>) -> Optio
                 (mon.h as f64 * mon.scale).round() as u32,
             )
         };
-        let hit = monitors.iter().find(|mon| {
-            !mon.primary && (phys(mon) == (m.width, m.height) || phys(mon) == (m.height, m.width))
-        });
+        let fits =
+            |mon: &&Monitor| phys(mon) == (m.width, m.height) || phys(mon) == (m.height, m.width);
+        let hit = monitors
+            .iter()
+            .filter(|mon| !mon.primary)
+            .find(fits)
+            .or_else(|| monitors.iter().find(fits));
         if hit.is_some() {
             return hit.copied();
         }
@@ -128,6 +140,9 @@ async fn query(what: &str) -> Option<String> {
 /// nothing dims on missing information.
 pub async fn watch_pointer(instance: u32, mode_rx: watch::Receiver<Option<DetectedMode>>) {
     let mut tablet: Option<Monitor> = None;
+    // Mutter is asked for the tablet's position only when the layout changes.
+    let mut seen_layout: Vec<Monitor> = Vec::new();
+    let mut position: Option<(i32, i32)> = None;
     let mut last_layout = tokio::time::Instant::now() - Duration::from_secs(60);
     let mut tick = tokio::time::interval(Duration::from_millis(150));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -137,7 +152,14 @@ pub async fn watch_pointer(instance: u32, mode_rx: watch::Receiver<Option<Detect
         if tablet.is_none() || last_layout.elapsed() >= Duration::from_secs(2) {
             last_layout = tokio::time::Instant::now();
             if let Some(text) = query("layout").await {
-                tablet = tablet_monitor(&parse_layout(&text), *mode_rx.borrow());
+                let layout = parse_layout(&text);
+                if layout != seen_layout || position.is_none() {
+                    position = super::primary::current_state()
+                        .await
+                        .and_then(|s| super::primary::screen_position(&s, instance));
+                    seen_layout = layout.clone();
+                }
+                tablet = tablet_monitor(&layout, *mode_rx.borrow(), position);
             }
         }
         let Some(mon) = tablet else {
@@ -177,7 +199,7 @@ mod tests {
             height: 1600,
             refresh: 90,
         });
-        let t = tablet_monitor(&m, mode).unwrap();
+        let t = tablet_monitor(&m, mode, None).unwrap();
         assert_eq!(t.x, 1920);
         assert!(inside(&t, (2000, 100)));
         assert!(
@@ -186,13 +208,13 @@ mod tests {
         );
         assert!(!inside(&t, (1919, 100)) && !inside(&t, (1920 + 1464, 100)));
         // No size match: the only non-primary monitor.
-        assert_eq!(tablet_monitor(&m, None).unwrap().x, 1920);
+        assert_eq!(tablet_monitor(&m, None, None).unwrap().x, 1920);
         let wrong = Some(DetectedMode {
             width: 800,
             height: 600,
             refresh: 60,
         });
-        assert_eq!(tablet_monitor(&m, wrong).unwrap().x, 1920);
+        assert_eq!(tablet_monitor(&m, wrong, None).unwrap().x, 1920);
     }
 
     /// Two other monitors and no size match: unknown, not a guess.
@@ -201,7 +223,25 @@ mod tests {
         let text = format!(
             "{LAYOUT}2    -             no       1  1280x720@3384,0  1280x720@3384,0  0/0/0/0\n"
         );
-        assert!(tablet_monitor(&parse_layout(&text), None).is_none());
+        assert!(tablet_monitor(&parse_layout(&text), None, None).is_none());
+    }
+
+    /// With the tablet as the primary monitor, "not primary" would pick the laptop panel. The position Mutter gives
+    /// for the tablet's connector decides; without it, the size match still finds the tablet (record 128).
+    #[test]
+    fn a_primary_tablet_is_not_mistaken_for_the_laptop() {
+        let swapped = LAYOUT
+            .replace("yes      1      ", "no       1      ")
+            .replace("no       1.748633861541748", "yes      1.748633861541748");
+        let m = parse_layout(&swapped);
+        assert!(m[1].primary, "the tablet row is primary in this layout");
+        assert_eq!(tablet_monitor(&m, None, Some((1920, 81))).unwrap().x, 1920);
+        let mode = Some(DetectedMode {
+            width: 2560,
+            height: 1600,
+            refresh: 90,
+        });
+        assert_eq!(tablet_monitor(&m, mode, None).unwrap().x, 1920);
     }
 
     /// The pointer line is "x, y".

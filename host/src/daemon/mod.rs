@@ -5,6 +5,7 @@
 //! monitor, the tray icon and the Unix control socket the GUI talks to.
 
 pub mod guard;
+pub mod main_screen;
 pub mod pressure;
 pub mod runtime;
 pub mod session;
@@ -229,6 +230,7 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     let tray_tablet_rx = tablet_tx.subscribe();
 
     let (gate_tx, gate_rx) = watch::channel(false);
+    main_screen::watch_slot(0, gate_tx.subscribe());
     // Only Display mode runs the pipeline: Touchpad and Stylus mode keep it down (no EVDI capture,
     // no ffmpeg, nothing on the USB link but input).
     options::spawn_config_watcher();
@@ -433,6 +435,14 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
             let connected = serial_rx_mode.borrow().clone();
             let who = connected.clone().unwrap_or_else(|| "?".into());
             let changed = match req {
+                tray::TrayRequest::LaptopMain => {
+                    crate::desktop::gnome::primary::reset(
+                        crate::desktop::gnome::primary::Leaving::All,
+                        true,
+                    )
+                    .await;
+                    false
+                }
                 tray::TrayRequest::Mode(want) => {
                     let own = connected
                         .as_ref()
@@ -602,6 +612,8 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     }
     info!("Shutting down...");
 
+    // While the tablet's display still exists, give the laptop the main screen back if the tablet has it.
+    main_screen::on_exit().await;
     let _ = shutdown_tx.send(true);
     // Give attached clients a moment to receive the host_shutdown packet.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;

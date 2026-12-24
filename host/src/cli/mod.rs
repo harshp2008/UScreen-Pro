@@ -73,6 +73,17 @@ pub(crate) struct Cli {
     pub(crate) max_performance: bool,
 }
 
+/// `uscreen display ...`
+#[derive(Subcommand)]
+pub(crate) enum DisplayAction {
+    /// Make the laptop's own screen the main screen again (top bar and dock), switching it on if it is off
+    ResetPrimary {
+        /// Only when a UScreen screen is the main or the only one (the service's stop hook uses this)
+        #[arg(long)]
+        if_tablet: bool,
+    },
+}
+
 /// Daemon operational subcommands.
 #[derive(Subcommand)]
 pub(crate) enum Commands {
@@ -87,6 +98,11 @@ pub(crate) enum Commands {
     Status,
     /// List available displays
     ListDisplays,
+    /// Desktop layout actions (GNOME)
+    Display {
+        #[command(subcommand)]
+        action: DisplayAction,
+    },
     /// Set the tablet up to connect over Wi-Fi, so the cable becomes optional
     Wifi {
         /// Forget the remembered address and stop reconnecting
