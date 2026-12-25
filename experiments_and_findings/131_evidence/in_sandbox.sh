@@ -6,7 +6,12 @@ BOX=$(mktemp -d /tmp/w11c-sandbox.XXXXXX) || exit 1
 export BOX
 
 cleanup() {
-    # Never delete through a mount: look for one at or under the folder first.
+    # Never delete through a mount: look for one at or under the folder first. A private session's document portal
+    # takes a moment to unmount after its bus has gone, so give it that.
+    for _ in $(seq 50); do
+        findmnt -rn -o TARGET | grep -qF -- "$BOX" || break
+        sleep 0.2
+    done
     if findmnt -rn -o TARGET | grep -qF -- "$BOX"; then
         echo "in_sandbox: something is mounted under $BOX, leaving it in place" >&2
         return
