@@ -49,5 +49,8 @@ Ideas only, not started. Other screen-sharing apps do these well even where thei
 - **Use the device's mic and speaker.** The same idea for sound: the device's mic as a laptop input, its speaker as a laptop output (scrcpy shows mic capture works; the speaker way would need our own audio stream).
 - **Share what is plugged into a hub on the tablet.** A normal USB hub can't be shared by two hosts: whoever the hub is plugged into owns every device on it, and the extra USB-C port on hubs like the Portronics one is a power input for charging, not a second data link. So a pen drive on a hub on the tablet belongs to the tablet. The way to reach it from the laptop is for the tablet to share its files over UScreen's existing secure link (or the network). The other option is a USB switch box that moves the hub between the two, one at a time.
 
+## Tablet app look (Material 3 Expressive, Harsh, 25 Dec 2026, record 133)
+- **Bring the tablet app to Material 3 Expressive with the green brand colour.** Record 133 lists 27 gaps with file:line, in four steps: (1) a full colour scheme from the green seed (today the unset roles fall back to M3's baseline purple), the M3 shape scale and material3 1.5.0 stable; (2) the baseline type scale and the 73 literal text sizes; (3) connected button groups for single-choice options, the loading indicator, theme motion springs, 48 dp touch targets; (4) a top app bar, open list groups and two panes for settings on the tablet, then predictive back. Steps 2 and 4 wait for Harsh's answers to record 133's Q1-Q3.
+
 ## Installer
 - Polish the text interface (progress, per-part status, retry a failed part).
