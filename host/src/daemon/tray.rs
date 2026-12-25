@@ -367,20 +367,9 @@ fn open_release_page() {
 /// Best effort: a missing GUI binary is worth a log line, not a crash in the
 /// middle of a menu callback.
 fn open_settings() {
-    // A second window of the same app is never what a click on the tray means.
-    let running = std::process::Command::new("pgrep")
-        .args(["-x", GUI_BIN])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    if running {
-        // Ask the window manager to raise the existing window; harmless if wmctrl is absent.
-        let _ = std::process::Command::new("wmctrl")
-            .args(["-x", "-a", GUI_BIN])
-            .status();
-        info!("{} is already running; raised its window", GUI_BIN);
-        return;
-    }
+    // Starting it is right even while it is open: the app is single-instance, so the new process tells the open
+    // window to come to the front and exits. (Asking the window manager from here, with wmctrl, cannot raise a
+    // Wayland window, and wmctrl is often not installed at all.)
     // Next to this binary first. Under systemd --user the PATH usually lacks
     // ~/.local/bin, where the installer puts both binaries, so a bare name would
     // fail for exactly the installs that start the daemon at login.

@@ -12,10 +12,32 @@ mod display;
 mod forget;
 mod pairing;
 
+use tauri::Manager;
+
+/// Bring the open window in front of the others: what starting the app a second time means (the tray's
+/// "Show Settings" does exactly that).
+fn bring_to_front(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.unminimize();
+    // A Wayland compositor does not let an app raise itself (`set_focus` alone left the window underneath on
+    // GNOME, record 131), but it does put a newly shown window on top. A window in front is left alone.
+    if !window.is_focused().unwrap_or(false) {
+        let _ = window.hide();
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 /// Build and run the Tauri application: register the IPC commands that the React frontend invokes.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second launch hands over before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            bring_to_front(app)
+        }))
         .plugin(tauri_plugin_opener::init())
         .manage(pairing::PairingState::default())
         .invoke_handler(tauri::generate_handler![
