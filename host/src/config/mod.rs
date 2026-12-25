@@ -12,6 +12,7 @@
 //! * `clean` - normalisers for free-text config values and the serde default helpers
 //! * `sanitize` - `FileConfig::sanitize`: clamps and migrates a loaded config
 
+mod changes;
 mod clean;
 mod curves;
 mod limits;
@@ -389,24 +390,10 @@ impl FileConfig {
             std::fs::create_dir_all(parent)?;
         }
         let text = toml::to_string_pretty(self).context("serialize config")?;
-        // Say exactly which lines change. Settings that drift with nobody
+        // Say exactly which settings change. Settings that drift with nobody
         // touching them are impossible to chase down otherwise.
         if let Ok(old) = std::fs::read_to_string(&path) {
-            let before: std::collections::BTreeMap<&str, &str> =
-                old.lines().filter_map(|l| l.split_once(" = ")).collect();
-            let changed: Vec<String> = text
-                .lines()
-                .filter_map(|l| l.split_once(" = "))
-                .filter(|(k, v)| before.get(k) != Some(v))
-                .map(|(k, v)| {
-                    format!(
-                        "{} = {} (was {})",
-                        k,
-                        v,
-                        before.get(k).unwrap_or(&"<unset>")
-                    )
-                })
-                .collect();
+            let changed = changes::describe(&old, &text);
             if !changed.is_empty() {
                 tracing::info!("Config written: {}", changed.join(", "));
             }
