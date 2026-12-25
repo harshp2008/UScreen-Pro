@@ -111,6 +111,11 @@ pub fn refresh_all() {
     }
 }
 
+/// The profile keys of the device in `instance` (hardware serial, adb serial), best first.
+pub fn slot_keys(instance: u32) -> Vec<String> {
+    with_slot(instance, |s| s.keys.clone())
+}
+
 /// Watch `config.toml` and push changes into every slot. Cheap: one `stat` every 500 ms.
 pub fn spawn_config_watcher() {
     tokio::spawn(async {
@@ -134,32 +139,34 @@ pub fn spawn_config_watcher() {
 /// A setting changed on the tablet itself: store it as that device's override. Returns whether
 /// anything changed. Unknown keys, bad values and unpaired devices are ignored.
 pub fn set_from_device(instance: u32, key: &str, value: &Value) -> bool {
-    let keys = with_slot(instance, |s| s.keys.clone());
-    let mut cfg = FileConfig::load();
-    let Some(profile_key) = keys
-        .iter()
-        .find(|k| cfg.tablets.contains_key(*k))
-        .cloned()
-        .or_else(|| {
-            cfg.auto_pair_new_devices
-                .then(|| keys.first().cloned())
-                .flatten()
+    let keys = slot_keys(instance);
+    let saved = FileConfig::update(|cfg| {
+        let Some(profile_key) = keys
+            .iter()
+            .find(|k| cfg.tablets.contains_key(*k))
+            .cloned()
+            .or_else(|| {
+                cfg.auto_pair_new_devices
+                    .then(|| keys.first().cloned())
+                    .flatten()
+            })
+        else {
+            warn!("Tablet setting {} ignored: this device has no profile", key);
+            return false;
+        };
+        let p = cfg.tablets.entry(profile_key).or_default();
+        set_override(p, key, value).unwrap_or_else(|()| {
+            warn!("Tablet setting {}={} rejected", key, value);
+            false
         })
-    else {
-        warn!("Tablet setting {} ignored: this device has no profile", key);
-        return false;
-    };
-    let p = cfg.tablets.entry(profile_key).or_default();
-    match set_override(p, key, value) {
+    });
+    match saved {
         Ok(true) => {}
         Ok(false) => return false,
-        Err(()) => {
-            warn!("Tablet setting {}={} rejected", key, value);
+        Err(e) => {
+            warn!("Could not save the tablet setting {}: {}", key, e);
             return false;
         }
-    }
-    if cfg.save().is_err() {
-        return false;
     }
     info!("Tablet changed {} to {}", key, value);
     refresh_all();

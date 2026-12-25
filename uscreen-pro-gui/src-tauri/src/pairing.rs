@@ -446,6 +446,7 @@ pub async fn pair_via_tailscale(
         ));
     }
 
+    let _guard = config::lock()?;
     let mut cfg = config::load().await;
     cfg.extra.insert(
         "tailscale_host_ip".into(),

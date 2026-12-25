@@ -9,7 +9,8 @@ import { AppLockList } from "../components/ui/AppLockList";
 import { Button } from "@/components/ui/button";
 import { Segmented, Select, TextInput } from "../components/ui/controls";
 import { PageHeader, QualityRow, Tabs, Section, SettingRow, SliderRow, SwitchRow, type Override } from "../components/ui/layout";
-import { ENCODERS, FPS, POSITIONS, STREAM_DETAIL, TRANSPORTS, labelOf, modeLabel, qualityLabel } from "../lib/options";
+import { ENCODERS, FPS, POSITIONS, STREAM_DETAIL, TRANSPORTS, labelOf, modeLabel, qualityLabel, tenBitWorks } from "../lib/options";
+import { useGnomeWayland } from "../lib/useGnomeWayland";
 import { ModePanel, ModeSection, TabletPanel, POWER_TIP, type PowerValues } from "../components/PowerSettings";
 import type { AppConfig, ConnectedDevice, CurvePreset, TabletProfile } from "../lib/types";
 
@@ -36,6 +37,8 @@ interface Props {
   dirty: boolean;
   /** Autosave state, shown beside the Apply button. */
   saveNote?: "" | "saving" | "saved";
+  /** Whether app locking is switched on; its row is hidden while it is off. */
+  appLock: boolean;
 }
 
 /** Settings page of one paired device: stream overrides, transport, pause/update/wireless actions and Save for that device only. */
@@ -54,7 +57,9 @@ export function DeviceSettings({
   onConfigureWireless,
   dirty,
   saveNote = "",
+  appLock,
 }: Props) {
+  const gnome = useGnomeWayland();
   const [confirmForget, setConfirmForget] = useState(false);
   /* Which tab is showing; view state only. */
   const [tab, setTab] = useState("mode");
@@ -260,12 +265,14 @@ export function DeviceSettings({
               onChange={(bitrate) => onChange({ bitrate })}
               override={ov("bitrate", g.bitrate, `${Math.round(g.bitrate / 1000)} Mbps`)}
             />
-            <SwitchRow
-              label="10-bit colour depth"
-              checked={p.ten_bit ?? g.ten_bit}
-              onChange={(ten_bit) => onChange({ ten_bit })}
-              override={ov("ten_bit", g.ten_bit, g.ten_bit ? "10-bit" : "8-bit")}
-            />
+            {tenBitWorks(p.encoder ?? g.encoder) && (
+              <SwitchRow
+                label="10-bit colour depth"
+                checked={p.ten_bit ?? g.ten_bit}
+                onChange={(ten_bit) => onChange({ ten_bit })}
+                override={ov("ten_bit", g.ten_bit, g.ten_bit ? "10-bit" : "8-bit")}
+              />
+            )}
             <SettingRow
               label="Stream detail"
               override={ov("stream_scale", g.stream_scale, labelOf(STREAM_DETAIL, g.stream_scale))}
@@ -315,35 +322,40 @@ export function DeviceSettings({
                 onChange={(interface_scale) => onChange({ interface_scale })}
               />
             )}
-            <SettingRow
-              label="Position"
-              override={ov("position", g.position, labelOf(POSITIONS, g.position))}
-            >
-              <Segmented
+            {gnome === false && (
+              <SettingRow
                 label="Position"
-                value={p.position ?? g.position}
-                options={POSITIONS}
-                onValueChange={(position) => onChange({ position })}
-              />
-            </SettingRow>
+                override={ov("position", g.position, labelOf(POSITIONS, g.position))}
+              >
+                <Segmented
+                  label="Position"
+                  value={p.position ?? g.position}
+                  options={POSITIONS}
+                  onValueChange={(position) => onChange({ position })}
+                />
+              </SettingRow>
+            )}
             <SwitchRow
               label="Keep-alive display"
               checked={p.keep_alive ?? g.keep_alive}
               onChange={(keep_alive) => onChange({ keep_alive })}
               override={ov("keep_alive", g.keep_alive, g.keep_alive ? "On" : "Off")}
             />
-            <SettingRow
-              label="App locking"
-              tip="Application IDs pinned to this device, instead of the global list in Advanced."
-              override={ov("locked_apps", g.locked_apps, g.locked_apps.join(", ") || "none")}
-            >
-              <div className="w-80">
-                <AppLockList
-                  apps={p.locked_apps ?? g.locked_apps}
-                  onChange={(locked_apps) => onChange({ locked_apps })}
-                />
-              </div>
-            </SettingRow>
+            {/* Hidden while app locking is off, unless this device still has a list of its own to edit. */}
+            {(appLock || !!p.locked_apps?.length) && (
+              <SettingRow
+                label="App locking"
+                tip="Application IDs pinned to this device, instead of the global list in App locking."
+                override={ov("locked_apps", g.locked_apps, g.locked_apps.join(", ") || "none")}
+              >
+                <div className="w-80">
+                  <AppLockList
+                    apps={p.locked_apps ?? g.locked_apps}
+                    onChange={(locked_apps) => onChange({ locked_apps })}
+                  />
+                </div>
+              </SettingRow>
+            )}
             <SettingRow label="Resolution" tip="Leave at 0 x 0 to use the panel's own resolution.">
               <div className="flex items-center gap-2">
                 <TextInput

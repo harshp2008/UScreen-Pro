@@ -18,7 +18,12 @@ pub fn spawn_extra_session(
     cfg.instance = instance;
 
     let file_cfg = FileConfig::load();
-    if let Some(p) = file_cfg.tablets.get(serial) {
+    // The hardware serial's profile first: over Wi-Fi the adb serial is an `ip:port`.
+    let profile = file_cfg
+        .tablets
+        .get(&hw_id)
+        .or_else(|| file_cfg.tablets.get(serial));
+    if let Some(p) = profile {
         if let Some(ref enc) = p.encoder {
             if !enc.trim().is_empty() {
                 cfg.encoder = enc.clone();

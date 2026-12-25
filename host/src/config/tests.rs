@@ -168,3 +168,20 @@ locked_apps = ["com.google.android.youtube"]
         &vec!["com.google.android.youtube"]
     );
 }
+
+/// Keys the daemon does not know (the desktop app's `tailscale_host_ip`, a newer version's
+/// settings) survive a daemon save, globally and in a device profile.
+#[test]
+fn unknown_keys_survive_a_daemon_save() {
+    let text = "fps = 60\ntailscale_host_ip = \"100.64.0.1\"\n\n[future_section]\nx = 1\n\n[tablets.A]\nlabel = \"Tab\"\nfuture_pin = true\n";
+    let mut cfg: FileConfig = toml::from_str(text).unwrap();
+    cfg.sanitize();
+    let out: toml::Table = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
+    assert_eq!(
+        out.get("tailscale_host_ip").and_then(|v| v.as_str()),
+        Some("100.64.0.1")
+    );
+    assert_eq!(out["future_section"]["x"].as_integer(), Some(1));
+    assert_eq!(out["tablets"]["A"]["future_pin"].as_bool(), Some(true));
+    assert_eq!(out["tablets"]["A"]["label"].as_str(), Some("Tab"));
+}

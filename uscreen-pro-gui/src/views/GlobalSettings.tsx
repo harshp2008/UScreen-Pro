@@ -2,13 +2,14 @@
  * The global Settings page: the defaults every device inherits. Presentational; state arrives as props from App.tsx.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Laptop } from "lucide-react";
+import { useGnomeWayland } from "../lib/useGnomeWayland";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Segmented, Select, TextInput } from "../components/ui/controls";
 import { PageHeader, QualityRow, Section, SettingRow, SliderRow, SwitchRow, Tabs } from "../components/ui/layout";
-import { AUTO_OPEN, ENCODERS, INPUT_MODES, FPS, POSITIONS, STREAM_DETAIL, modeLabel } from "../lib/options";
+import { AUTO_OPEN, ENCODERS, INPUT_MODES, FPS, POSITIONS, STREAM_DETAIL, modeLabel, tenBitWorks } from "../lib/options";
 import { ModePanel, ModeSection, TabletPanel } from "../components/PowerSettings";
 import type { AppConfig, CurvePreset, InputMode } from "../lib/types";
 
@@ -34,11 +35,8 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
   /* The tab and the mode being viewed are only view state: clicking them never changes a setting. */
   const [tab, setTab] = useState("general");
   const [viewMode, setViewMode] = useState<InputMode>(c.input_mode);
-  /* "Make laptop the main screen" talks to Mutter, so it is offered on GNOME Wayland only. */
-  const [gnome, setGnome] = useState(false);
-  useEffect(() => {
-    invoke<boolean>("dynamic_pen_available").then(setGnome).catch(() => setGnome(false));
-  }, []);
+  /* GNOME Wayland offers "Make laptop the main screen" (it talks to Mutter) and has no use for Position. */
+  const gnome = useGnomeWayland();
   const modeOptions = INPUT_MODES.map((o) => {
     const name = modeLabel(o.value, c.stylus_style);
     return { ...o, label: o.value === c.input_mode ? `${name} · Default` : name };
@@ -62,6 +60,7 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
         onChange={setTab}
         tabs={[
           { value: "general", label: "General" },
+          { value: "video", label: "Video" },
           { value: "modes", label: "Modes" },
           { value: "tablet", label: "Android app" },
           { value: "connection", label: "Connection" },
@@ -103,6 +102,59 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
         </>
       )}
 
+      {tab === "video" && (
+        <Section title="Video and encoding">
+          <SettingRow label="Encoder" tip="Hardware or software codec used to compress the virtual display.">
+            <Select label="Encoder" value={c.encoder} options={ENCODERS} onValueChange={(v) => onChange({ encoder: v })} />
+          </SettingRow>
+          <SettingRow label="Frame rate" tip="Target refresh rate of the virtual display.">
+            <Select
+              label="Frame rate"
+              value={String(c.fps)}
+              options={FPS}
+              className="w-28"
+              onValueChange={(v) => onChange({ fps: Number(v) })}
+            />
+          </SettingRow>
+          <QualityRow quality={c.quality} onChange={(quality) => onChange({ quality })} />
+          <SliderRow
+            label="Bitrate ceiling"
+            tip="Upper bound on stream bandwidth. Lower it on congested Wi-Fi."
+            formatValue={(v) => `${Math.round(v / 1000)} Mbps`}
+            value={c.bitrate}
+            min={5000}
+            max={60000}
+            step={1000}
+            onChange={(bitrate) => onChange({ bitrate })}
+          />
+          <SettingRow label="Stream detail" tip="Full sends every pixel. Half renders at half size for lower latency.">
+            <Segmented
+              label="Stream detail"
+              value={String(c.stream_scale)}
+              options={STREAM_DETAIL}
+              onValueChange={(v) => onChange({ stream_scale: Number(v) })}
+            />
+          </SettingRow>
+          {tenBitWorks(c.encoder) && (
+            <SwitchRow
+              label="10-bit colour depth"
+              tip="HEVC Main10. Removes gradient banding; the tablet must support 10-bit decoding."
+              checked={c.ten_bit}
+              onChange={(ten_bit) => onChange({ ten_bit })}
+            />
+          )}
+          {/* Only hevc_vaapi has these tuning flags (NVENC always runs zero-latency, H.264 has none). */}
+          {c.encoder === "hevc_vaapi" && (
+            <SwitchRow
+              label="Zero-latency HEVC tuning"
+              tip="Disables B-frames and lookahead so frames leave the encoder immediately."
+              checked={c.hevc_low_latency_tuning}
+              onChange={(hevc_low_latency_tuning) => onChange({ hevc_low_latency_tuning })}
+            />
+          )}
+        </Section>
+      )}
+
       {tab === "modes" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
@@ -124,54 +176,6 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
             mode={viewMode}
             displayExtra={
               <>
-          <Section title="Video and encoding">
-            <SettingRow label="Encoder" tip="Hardware or software codec used to compress the virtual display.">
-              <Select label="Encoder" value={c.encoder} options={ENCODERS} onValueChange={(v) => onChange({ encoder: v })} />
-            </SettingRow>
-            <SettingRow label="Frame rate" tip="Target refresh rate of the virtual display.">
-              <Select
-                label="Frame rate"
-                value={String(c.fps)}
-                options={FPS}
-                className="w-28"
-                onValueChange={(v) => onChange({ fps: Number(v) })}
-              />
-            </SettingRow>
-            <QualityRow quality={c.quality} onChange={(quality) => onChange({ quality })} />
-            <SliderRow
-              label="Bitrate ceiling"
-              tip="Upper bound on stream bandwidth. Lower it on congested Wi-Fi."
-              formatValue={(v) => `${Math.round(v / 1000)} Mbps`}
-              value={c.bitrate}
-              min={5000}
-              max={60000}
-              step={1000}
-              onChange={(bitrate) => onChange({ bitrate })}
-            />
-            <SettingRow label="Stream detail" tip="Full sends every pixel. Half renders at half size for lower latency.">
-              <Segmented
-                label="Stream detail"
-                value={String(c.stream_scale)}
-                options={STREAM_DETAIL}
-                onValueChange={(v) => onChange({ stream_scale: Number(v) })}
-              />
-            </SettingRow>
-            <SwitchRow
-              label="10-bit colour depth"
-              tip="HEVC Main10. Removes gradient banding; the tablet must support 10-bit decoding."
-              checked={c.ten_bit}
-              onChange={(ten_bit) => onChange({ ten_bit })}
-            />
-            {/* Only hevc_vaapi has these tuning flags (NVENC always runs zero-latency, H.264 has none). */}
-            {c.encoder === "hevc_vaapi" && (
-              <SwitchRow
-                label="Zero-latency HEVC tuning"
-                tip="Disables B-frames and lookahead so frames leave the encoder immediately."
-                checked={c.hevc_low_latency_tuning}
-                onChange={(hevc_low_latency_tuning) => onChange({ hevc_low_latency_tuning })}
-              />
-            )}
-          </Section>
           <Section title="Display and layout">
             {gnome && (
               <SettingRow
@@ -234,14 +238,17 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
                 onChange={(interface_scale) => onChange({ interface_scale })}
               />
             )}
-            <SettingRow label="Position" tip="Where the virtual display sits relative to your primary monitor.">
-              <Segmented
-                label="Position"
-                value={c.position}
-                options={POSITIONS}
-                onValueChange={(position) => onChange({ position })}
-              />
-            </SettingRow>
+            {/* GNOME places the screen itself (Settings > Displays), so there the setting would do nothing. */}
+            {gnome === false && (
+              <SettingRow label="Position" tip="Where the virtual display sits relative to your primary monitor.">
+                <Segmented
+                  label="Position"
+                  value={c.position}
+                  options={POSITIONS}
+                  onValueChange={(position) => onChange({ position })}
+                />
+              </SettingRow>
+            )}
             <SwitchRow
               label="Auto resolution"
               tip="Read the panel's native resolution from the tablet instead of using the fixed size below."

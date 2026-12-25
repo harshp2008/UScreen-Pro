@@ -6,7 +6,7 @@ use super::*;
 
 /// Configure or teardown Wi-Fi TCP/IP debugging on the connected USB target.
 pub async fn setup_wifi(off: bool) -> Result<()> {
-    let mut cfg = config::FileConfig::load();
+    let cfg = config::FileConfig::load();
 
     if off {
         if !cfg.wifi_address.is_empty() {
@@ -15,26 +15,33 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
                 .output()
                 .await;
         }
-        cfg.wifi_address = String::new();
-        if let Some(serial) = adb_devices()
+        let usb = adb_devices()
             .await
             .into_iter()
-            .find(|s| transport_of(s) == Transport::Usb)
-        {
-            if let Some(p) = cfg.tablets.get_mut(&serial) {
-                if let Some(addr) = p.wifi_address.take() {
-                    let _ = Command::new("adb")
-                        .args(["disconnect", &addr])
-                        .output()
-                        .await;
-                    let _ = Command::new("adb")
-                        .args(["-s", &serial, "usb"])
-                        .output()
-                        .await;
-                }
+            .find(|s| transport_of(s) == Transport::Usb);
+        if let Some(serial) = &usb {
+            if let Some(addr) = cfg
+                .tablets
+                .get(serial)
+                .and_then(|p| p.wifi_address.as_ref())
+            {
+                let _ = Command::new("adb")
+                    .args(["disconnect", addr])
+                    .output()
+                    .await;
+                let _ = Command::new("adb")
+                    .args(["-s", serial, "usb"])
+                    .output()
+                    .await;
             }
         }
-        cfg.save()?;
+        config::FileConfig::update(|cfg| {
+            cfg.wifi_address = String::new();
+            if let Some(p) = usb.as_ref().and_then(|s| cfg.tablets.get_mut(s)) {
+                p.wifi_address = None;
+            }
+            true
+        })?;
         println!("Wi-Fi off. Plug the cable in to use the device again.");
         return Ok(());
     }
@@ -79,7 +86,7 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
                 "The device is not on Wi-Fi. Connect it to the same network as this computer."
             );
         };
-        match pairing::connect_wireless_debugging(&serial, &ip, &mut cfg).await? {
+        match pairing::connect_wireless_debugging(&serial, &ip).await? {
             Some(ep) => {
                 println!(
                     "Connected over wireless debugging (encrypted) at {}. The cable can come out.",
@@ -99,7 +106,7 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
     // second old device no longer overwrites the first one's address.
     let port = pairing::allocate_unique_legacy_port(&pairing::legacy_ports_in_use(&cfg));
     println!("{}\n", pairing::LEGACY_WARNING);
-    pairing::warn_legacy_once(&mut cfg, &serial);
+    config::FileConfig::update(|cfg| pairing::warn_legacy_once(cfg, &serial))?;
     println!(
         "Switching {} to Wi-Fi on port {} (Android {}: plain adb tcpip, not encrypted)…",
         serial, port, api_level
@@ -136,12 +143,14 @@ pub async fn setup_wifi(off: bool) -> Result<()> {
         anyhow::bail!("adb connect {} did not take: {}", address, said);
     }
 
-    cfg.tablets.entry(serial.clone()).or_default().wifi_address = Some(address.clone());
-    if cfg.wifi_address.starts_with(&format!("{}:", ip)) {
-        // An older run saved this same device globally; the profile holds it now.
-        cfg.wifi_address = String::new();
-    }
-    cfg.save()?;
+    config::FileConfig::update(|cfg| {
+        cfg.tablets.entry(serial.clone()).or_default().wifi_address = Some(address.clone());
+        if cfg.wifi_address.starts_with(&format!("{}:", ip)) {
+            // An older run saved this same device globally; the profile holds it now.
+            cfg.wifi_address = String::new();
+        }
+        true
+    })?;
     println!("Connected to {}. The cable can come out.", address);
     println!(
         "The daemon reconnects to this address by itself whenever the cable is not in, \
@@ -194,12 +203,11 @@ pub async fn auto_provision_wifi(serial: &str) {
     }
     let s = serial.to_string();
     tokio::spawn(async move {
-        let mut cfg = config::FileConfig::load();
+        let cfg = config::FileConfig::load();
         if let Err(e) = pairing::provision_wifi_for_device(
             &s,
             cfg.auto_enable_wifi_adb,
             cfg.allow_legacy_fallback,
-            &mut cfg,
         )
         .await
         {

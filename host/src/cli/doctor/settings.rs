@@ -77,15 +77,12 @@ pub(super) fn check_config(r: &mut Report, cfg: &FileConfig) {
             ));
         }
     }
+    let gnome =
+        crate::desktop::display::backend() == crate::desktop::display::DisplayBackend::Gnome;
     r.line(
         Level::Ok,
         "screen position",
-        match cfg.position.as_str() {
-            "left" => "left of the other screens",
-            "above" => "above the other screens",
-            "below" => "below the other screens",
-            _ => "right of the other screens",
-        },
+        position_text(&cfg.position, gnome),
     );
     r.line(
         Level::Ok,
@@ -143,4 +140,28 @@ pub(super) fn check_config(r: &mut Report, cfg: &FileConfig) {
             }
         ),
     );
+}
+
+/// What the report says about the `position` setting. GNOME places a new screen itself and the setting is not applied
+/// there, so naming a side would be a guess.
+fn position_text(position: &str, gnome: bool) -> &'static str {
+    match position {
+        _ if gnome => "arranged by GNOME (Settings > Displays)",
+        "left" => "left of the other screens",
+        "above" => "above the other screens",
+        "below" => "below the other screens",
+        _ => "right of the other screens",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::position_text;
+
+    /// On GNOME the setting does nothing, so the report must not claim a side.
+    #[test]
+    fn position_names_a_side_only_where_the_setting_is_applied() {
+        assert_eq!(position_text("left", false), "left of the other screens");
+        assert!(position_text("left", true).contains("GNOME"));
+    }
 }

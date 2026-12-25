@@ -73,6 +73,7 @@ pub(super) fn handle_event(
             preferred_transport,
             version,
         } => link::handle_resolution(
+            instance,
             width,
             height,
             width_mm,
@@ -87,7 +88,7 @@ pub(super) fn handle_event(
             bitrate,
             fps,
             encoder,
-        } => link::handle_config(bitrate, fps, encoder, settings_tx),
+        } => link::handle_config(instance, bitrate, fps, encoder, settings_tx),
         // Already consumed by handle_connection; a second one is harmless.
         InputEvent::Auth { .. } => {}
         InputEvent::TouchpadRaw { slots } => touchpad::handle_touchpad_raw(instance, slots, uinput),
@@ -103,7 +104,7 @@ pub(super) fn handle_event(
         InputEvent::Ping => link::handle_ping(ping_notify),
         InputEvent::DecoderEvent { event, detail } => log_decoder_event(&event, &detail),
         InputEvent::PreferredTransport { transport } => {
-            link::handle_preferred_transport(&transport)
+            link::handle_preferred_transport(instance, &transport)
         }
     }
 }

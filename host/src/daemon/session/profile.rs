@@ -6,24 +6,36 @@ use super::*;
 ///
 /// Pre-configuring these parameters before EVDI display initialization avoids the multi-second
 /// display flash and mode-switch pipeline rebuild that occurs if defaults are changed dynamically.
-pub async fn apply_tablet_profile(serial: &str, settings_tx: &watch::Sender<EncoderSettings>) {
-    apply_profile_keys(&[serial], settings_tx, false).await;
+pub async fn apply_tablet_profile(
+    hw_id: &str,
+    serial: &str,
+    settings_tx: &watch::Sender<EncoderSettings>,
+) {
+    apply_profile_keys(&[hw_id, serial], serial, settings_tx, false).await;
 }
 
 /// Recompute a slot's [`EncoderSettings`] from the saved config and publish them.
 ///
-/// `keys` are the identifiers the device's profile may be stored under, in priority order. With
-/// no stored profile the global defaults apply. When `force` is set the settings are published
+/// `keys` are the identifiers the device's profile may be stored under, in priority order: the
+/// hardware serial first, so that a Wi-Fi `ip:port` name never gets a profile of its own.
+/// `serial` is the adb name the device is reached by now. With no stored profile the global
+/// defaults apply. When `force` is set the settings are published
 /// even if identical, with a bumped `restart_nonce`, so the capture loop kills and respawns
 /// both ffmpeg and evdi_helper rather than waiting for a value to differ.
 pub(super) async fn apply_profile_keys(
     keys: &[&str],
+    serial: &str,
     settings_tx: &watch::Sender<EncoderSettings>,
     force: bool,
 ) {
-    let serial = keys.first().copied().unwrap_or_default();
-    let mut cfg = FileConfig::load();
-    let found = keys.iter().find_map(|k| cfg.tablets.get(*k).cloned());
+    // Never save this copy: the adb calls below take long enough for the file to change.
+    let cfg = FileConfig::load();
+    let key = keys.iter().copied().find(|k| cfg.tablets.contains_key(*k));
+    let found = key.and_then(|k| cfg.tablets.get(k).cloned());
+    // Where this device's profile is, or where a new one goes.
+    let own = key
+        .or_else(|| keys.iter().copied().find(|k| !k.is_empty()))
+        .unwrap_or(serial);
     let Some(mut p) = found.or_else(|| force.then(Default::default)) else {
         if !is_fake_serial(serial) {
             let label = tokio::process::Command::new("adb")
@@ -33,8 +45,10 @@ pub(super) async fn apply_profile_keys(
                 .ok()
                 .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
                 .unwrap_or_default();
-            cfg.tablets.entry(serial.to_string()).or_default().label = label;
-            let _ = cfg.save();
+            save_profile(FileConfig::update(|c| {
+                c.tablets.entry(own.to_string()).or_default().label = label;
+                true
+            }));
         }
         return;
     };
@@ -47,8 +61,13 @@ pub(super) async fn apply_profile_keys(
             let label = String::from_utf8_lossy(&o.stdout).trim().to_string();
             if !label.is_empty() {
                 p.label = label.clone();
-                cfg.tablets.entry(serial.to_string()).or_default().label = label;
-                let _ = cfg.save();
+                save_profile(FileConfig::update(|c| {
+                    let Some(entry) = c.tablets.get_mut(own) else {
+                        return false;
+                    };
+                    entry.label = label;
+                    true
+                }));
             }
         }
     }
@@ -68,17 +87,14 @@ pub(super) async fn apply_profile_keys(
     if max_hz.is_none() && !is_fake_serial(serial) {
         if let Some(hz) = crate::net::adb::max_refresh_hz(serial).await {
             max_hz = Some(hz);
-            let mut fresh = FileConfig::load();
-            if let Some(key) = keys
-                .iter()
-                .copied()
-                .find(|k| fresh.tablets.contains_key(*k))
-            {
-                if let Some(entry) = fresh.tablets.get_mut(key) {
-                    entry.max_refresh_hz = Some(hz);
-                    let _ = fresh.save();
-                }
-            }
+            save_profile(FileConfig::update(|c| {
+                let Some(key) = keys.iter().copied().find(|k| c.tablets.contains_key(*k)) else {
+                    return false;
+                };
+                c.tablets
+                    .get_mut(key)
+                    .is_some_and(|entry| entry.max_refresh_hz.replace(hz) != Some(hz))
+            }));
             info!("Tablet {}: its display supports up to {} Hz", serial, hz);
         }
     }
@@ -122,4 +138,11 @@ pub(super) async fn apply_profile_keys(
         if force { " (forced restart)" } else { "" },
     );
     let _ = settings_tx.send(s);
+}
+
+/// Log a profile write that failed.
+fn save_profile(written: anyhow::Result<bool>) {
+    if let Err(e) = written {
+        warn!("Could not save the device profile: {}", e);
+    }
 }

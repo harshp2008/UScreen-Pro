@@ -20,6 +20,7 @@ import { Notifications, toast } from "./lib/toast";
 import type { AppConfig, CurvePreset, DaemonStatus, ForgetReport, PipelineEvent, TabletProfile, View } from "./lib/types";
 import { DeviceSettings } from "./views/DeviceSettings";
 import { Advanced } from "./views/Advanced";
+import { AppLocking } from "./views/AppLocking";
 import { GlobalSettings } from "./views/GlobalSettings";
 import { Health } from "./views/Health";
 import { errText } from "@/lib/utils";
@@ -221,6 +222,22 @@ export default function App() {
 
   /** Edits global settings in the window's copy only; saving is separate. */
   const patchConfig = (patch: Partial<AppConfig>) => setConfig((c) => (c ? { ...c, ...patch } : c));
+
+  /*
+   * App locking has no setting of its own: an empty list means off. The switch is kept here so that turning it on
+   * with no applications yet still shows the page to add them on, and turning it off keeps the list to restore.
+   */
+  const [appLock, setAppLock] = useState(false);
+  const appLockStash = useRef<string[]>([]);
+  const lockedCount = config?.locked_apps.length ?? 0;
+  useEffect(() => {
+    if (lockedCount > 0) setAppLock(true);
+  }, [lockedCount]);
+  const toggleAppLock = (on: boolean) => {
+    if (!on) appLockStash.current = config?.locked_apps ?? [];
+    setAppLock(on);
+    patchConfig({ locked_apps: on ? appLockStash.current : [] });
+  };
 
   /** Keys of the global settings edited here and not yet saved. */
   const globalPending = useMemo(() => {
@@ -478,6 +495,7 @@ export default function App() {
             onToggleDaemon={toggleDaemon}
             onSelect={setView}
             onAddDevice={(target) => setWizard({ serial: target })}
+            appLock={appLock}
           />
 
           <PendingContext.Provider value={pendingLabels}>
@@ -497,7 +515,15 @@ export default function App() {
                   />
                 )}
                 {view === "advanced" && config && (
-                  <Advanced config={config} dirty={dirty} onChange={patchConfig} onSave={saveConfig} />
+                  <Advanced appLock={appLock} dirty={dirty} onAppLock={toggleAppLock} onSave={saveConfig} />
+                )}
+                {view === "applock" && config && (
+                  <AppLocking
+                    apps={config.locked_apps}
+                    dirty={dirty}
+                    onChange={(locked_apps) => patchConfig({ locked_apps })}
+                    onSave={saveConfig}
+                  />
                 )}
                 {view === "health" && status && <Health status={status} onRestartAdb={restartAdb} onInstallApk={queueInstall} />}
                 {serial && profile && config && (
@@ -517,6 +543,7 @@ export default function App() {
                     onInstallApk={() => queueInstall(serial)}
                     onConfigureWireless={() => setWizard({ serial, reconfigure: true })}
                     dirty={profileDirty && profileNeedsApply}
+                    appLock={appLock}
                   />
                 )}
               </div>

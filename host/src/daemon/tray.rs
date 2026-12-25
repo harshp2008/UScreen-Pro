@@ -9,7 +9,7 @@
 //! to write, and a desktop without a StatusNotifierWatcher simply gets no icon.
 //! That is not an error worth failing the daemon over.
 
-use crate::config::InputMode;
+use crate::config::{FileConfig, InputMode};
 use ksni::menu::{MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 use ksni::{Handle, Status, ToolTip, Tray, TrayMethods};
 use tokio::sync::watch;
@@ -56,6 +56,56 @@ pub enum TrayRequest {
     PenStyle(String),
     /// Make the laptop's own screen the main screen (GNOME only).
     LaptopMain,
+}
+
+/// Apply a mode or pen style picked in the tray. `keys` are the profile keys of the connected
+/// tablet (empty when none is connected): its own saved value changes when it has one, the global
+/// default otherwise (exp 107). Returns whether there is anything to save; nothing else is touched.
+pub fn apply_request(cfg: &mut FileConfig, keys: &[String], req: &TrayRequest) -> bool {
+    let profile = keys.iter().find(|k| cfg.tablets.contains_key(*k));
+    let who = profile.map_or("?", String::as_str);
+    let own = profile.and_then(|k| cfg.tablets.get_mut(k));
+    match req {
+        TrayRequest::LaptopMain => false,
+        TrayRequest::Mode(want) => match own.filter(|p| p.input_mode.is_some()) {
+            Some(p) if p.input_mode == Some(*want) => false,
+            Some(p) => {
+                info!(
+                    "Tray: tablet {} switched to {:?} (its own saved mode)",
+                    who, want
+                );
+                p.input_mode = Some(*want);
+                true
+            }
+            None => {
+                let changed = cfg.set_global_mode(*want);
+                if changed {
+                    info!("Tray: default mode set to {:?}", want);
+                }
+                changed
+            }
+        },
+        TrayRequest::PenStyle(style) => {
+            let style = crate::config::clean_stylus_style(style);
+            match own.filter(|p| p.stylus_style.is_some()) {
+                Some(p) if p.stylus_style.as_deref() == Some(style.as_str()) => false,
+                Some(p) => {
+                    info!(
+                        "Tray: tablet {} pen style set to {} (its own saved style)",
+                        who, style
+                    );
+                    p.stylus_style = Some(style);
+                    true
+                }
+                None if cfg.stylus_style == style => false,
+                None => {
+                    info!("Tray: default pen style set to {}", style);
+                    cfg.stylus_style = style;
+                    true
+                }
+            }
+        }
+    }
 }
 
 /// The three modes in the order the menu lists them.
@@ -317,20 +367,9 @@ fn open_release_page() {
 /// Best effort: a missing GUI binary is worth a log line, not a crash in the
 /// middle of a menu callback.
 fn open_settings() {
-    // A second window of the same app is never what a click on the tray means.
-    let running = std::process::Command::new("pgrep")
-        .args(["-x", GUI_BIN])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    if running {
-        // Ask the window manager to raise the existing window; harmless if wmctrl is absent.
-        let _ = std::process::Command::new("wmctrl")
-            .args(["-x", "-a", GUI_BIN])
-            .status();
-        info!("{} is already running; raised its window", GUI_BIN);
-        return;
-    }
+    // Starting it is right even while it is open: the app is single-instance, so the new process tells the open
+    // window to come to the front and exits. (Asking the window manager from here, with wmctrl, cannot raise a
+    // Wayland window, and wmctrl is often not installed at all.)
     // Next to this binary first. Under systemd --user the PATH usually lacks
     // ~/.local/bin, where the installer puts both binaries, so a bare name would
     // fail for exactly the installs that start the daemon at login.
@@ -470,5 +509,84 @@ mod tests {
             assert_eq!(style_name(s), n);
         }
         assert_eq!(style_name("bogus"), "Mouse");
+    }
+
+    /// A config with global stream settings, a Wi-Fi address and two device profiles.
+    fn two_devices() -> FileConfig {
+        let mut cfg: FileConfig = toml::from_str(
+            "fps = 60\nwidth = 1472\nheight = 920\nwifi_address = \"10.0.0.2:5555\"\n\
+             [tablets.TAB]\nfps = 90\nwidth = 2560\nheight = 1600\n\
+             [tablets.PHONE]\nfps = 30\ninput_mode = \"touchpad\"\nstylus_style = \"tablet\"\n",
+        )
+        .unwrap();
+        cfg.sanitize();
+        cfg
+    }
+
+    /// The settings that differ between two configs, as the save log would name them.
+    fn changed(before: &FileConfig, after: &FileConfig) -> Vec<String> {
+        crate::config::describe_changes(
+            &toml::to_string_pretty(before).unwrap(),
+            &toml::to_string_pretty(after).unwrap(),
+        )
+    }
+
+    /// Records 110 and 112: a tray switch changes the mode and nothing else.
+    #[test]
+    fn a_tray_mode_switch_changes_only_the_mode() {
+        let before = two_devices();
+        let mut after = before.clone();
+        let keys = vec!["TAB".to_string()];
+        let req = TrayRequest::Mode(InputMode::Stylus);
+        assert!(apply_request(&mut after, &keys, &req));
+        assert_eq!(
+            changed(&before, &after),
+            vec![
+                "input_mode = \"stylus\" (was \"display\")",
+                "pen_only = true (was false)"
+            ]
+        );
+        assert!(!apply_request(&mut after, &keys, &req), "already so");
+    }
+
+    /// A tablet with its own saved mode and pen style has those changed, not the global ones,
+    /// whichever of its keys (hardware serial, then adb serial) holds the profile.
+    #[test]
+    fn a_device_with_its_own_mode_has_that_changed() {
+        let before = two_devices();
+        let mut after = before.clone();
+        let keys = vec!["PHONE".to_string(), "10.0.0.3:5555".to_string()];
+        assert!(apply_request(
+            &mut after,
+            &keys,
+            &TrayRequest::Mode(InputMode::Display)
+        ));
+        assert_eq!(
+            changed(&before, &after),
+            vec!["tablets.PHONE.input_mode = \"display\" (was \"touchpad\")"]
+        );
+        let before = after.clone();
+        assert!(apply_request(
+            &mut after,
+            &keys,
+            &TrayRequest::PenStyle("mouse".into())
+        ));
+        assert_eq!(
+            changed(&before, &after),
+            vec!["tablets.PHONE.stylus_style = \"mouse\" (was \"tablet\")"]
+        );
+    }
+
+    /// With no tablet connected the global default changes.
+    #[test]
+    fn with_no_tablet_the_default_changes() {
+        let mut cfg = two_devices();
+        assert!(apply_request(
+            &mut cfg,
+            &[],
+            &TrayRequest::PenStyle("tablet".into())
+        ));
+        assert_eq!(cfg.stylus_style, "tablet");
+        assert!(!apply_request(&mut cfg, &[], &TrayRequest::LaptopMain));
     }
 }

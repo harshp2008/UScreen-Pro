@@ -11,7 +11,10 @@ Each setting can exist twice: a global value and a per-device override in `[tabl
 - **A global change clears the override** of that setting on every device and keeps the other overrides. The desktop app saves the global settings from its open window, but the profiles on disk are kept, not the window's older copy.
 - **A device change** from the tablet or the device page sets the override for that device only.
 - **The desktop window follows the file.** It re-reads `config.toml` every 1.5 seconds and merges the new file into the window three ways (what it loaded, what you edited, what is on disk): a value you did not touch takes the new file value, a value you edited stays yours until you save.
-- **Unknown keys are kept** when the desktop app saves, so hand-added keys round-trip.
+- **Unknown keys are kept** when the daemon or the desktop app saves, so hand-added keys round-trip.
+- **One writer at a time.** Both hold a lock on `config.toml.lock` while they read, change and replace the file, and neither writes over a file it cannot read: fix the typo and the next change is saved.
+- **Connecting a device saves only what the device says about itself** (its panel, and a setting changed on it), never the settings the stream happens to be using.
+- **Preferred transport** follows the newer choice. The tablet sends its own value on every connect; it counts only when it has changed on that tablet, and a first report of `auto` is not a choice.
 
 The full key list is on [Configuration](/UScreen-Pro/configuration/).
 

@@ -116,7 +116,8 @@ async fn adb_disconnect(target: &str, report: &mut ForgetReport) {
 #[tauri::command]
 pub async fn forget_device(serial: String) -> Result<ForgetReport, String> {
     let mut report = ForgetReport::default();
-    let mut cfg = config::load().await;
+    // Only for finding the device's addresses: adb takes seconds, so this copy is not saved.
+    let cfg = config::load().await;
 
     // Every address this device has been reached through: the saved one, older profiles keyed by
     // `ip:port` that carry the same model label, and live Wi-Fi adb transports that answer with
@@ -158,6 +159,8 @@ pub async fn forget_device(serial: String) -> Result<ForgetReport, String> {
     }
 
     // 1. config.toml: the profile, its legacy duplicates and any global address that points at it.
+    let guard = config::lock()?;
+    let mut cfg = config::load().await;
     for key in &remove_keys {
         cfg.tablets.remove(key);
     }
@@ -169,6 +172,7 @@ pub async fn forget_device(serial: String) -> Result<ForgetReport, String> {
     }
     report.removed_profiles = remove_keys;
     config::store(&cfg).await?;
+    drop(guard);
 
     // 2. Kill the live session (the config no longer lists the device, so it is not re-added).
     report.session = match crate::daemon::forget_session(&serial).await {

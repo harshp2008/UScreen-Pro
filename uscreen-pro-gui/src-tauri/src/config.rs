@@ -371,18 +371,57 @@ fn migrate_input_mode(cfg: &mut AppConfig) {
     }
 }
 
-/// Serialise and write the config, creating the directory if needed.
-pub async fn store(config: &AppConfig) -> Result<(), String> {
-    let path = config_path();
+/// The lock the daemon takes too: hold it from a load to the `store` of what was loaded, so
+/// neither side reverts the other's change. Released when dropped.
+pub fn lock() -> Result<std::fs::File, String> {
+    lock_at(&config_path())
+}
+
+/// [`lock`] for the config at `path`.
+fn lock_at(path: &std::path::Path) -> Result<std::fs::File, String> {
+    let fail = |e: std::io::Error| format!("Failed to lock the config file: {e}");
     if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|e| format!("Failed to create config directory: {e}"))?;
+        std::fs::create_dir_all(parent).map_err(fail)?;
     }
-    let toml_str =
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("toml.lock"))
+        .map_err(fail)?;
+    // SAFETY: flock on a descriptor that `file` keeps open.
+    if unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_EX) } != 0 {
+        return Err(fail(std::io::Error::last_os_error()));
+    }
+    Ok(file)
+}
+
+/// Serialise and write the config. The caller holds [`lock`].
+pub async fn store(config: &AppConfig) -> Result<(), String> {
+    store_at(&config_path(), config)
+}
+
+/// Write `config` beside `path` and rename it over, unless the file there cannot be read or
+/// parsed: `load` gives defaults then, and saving them would reset every setting.
+fn store_at(path: &std::path::Path, config: &AppConfig) -> Result<(), String> {
+    match std::fs::read_to_string(path) {
+        Ok(old) => {
+            toml::from_str::<AppConfig>(&old).map_err(|e| {
+                format!(
+                    "{} is not valid, so it was left as it is (fix or delete it): {}",
+                    path.display(),
+                    e.message()
+                )
+            })?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot read {}: {e}", path.display())),
+    }
+    let text =
         toml::to_string_pretty(config).map_err(|e| format!("Failed to serialize config: {e}"))?;
-    tokio::fs::write(&path, toml_str)
-        .await
+    let tmp = path.with_extension(format!("toml.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text)
+        .and_then(|()| std::fs::rename(&tmp, path))
         .map_err(|e| format!("Failed to write config: {e}"))
 }
 
@@ -494,15 +533,30 @@ fn apply_global_change(previous: &AppConfig, mut config: AppConfig) -> Result<Ap
 /// Tauri command: persist global settings and, if any of them changes the pipeline arguments, restart the affected pipelines.
 #[tauri::command]
 pub async fn save_config(app: tauri::AppHandle, config: AppConfig) -> Result<(), String> {
+    let guard = lock()?;
     let previous = load().await;
     let config = apply_global_change(&previous, config)?;
     store(&config).await?;
+    drop(guard);
     // Placebo-settings fix: the daemon only read config.toml on tablet connect, so a save has
     // to tell it to respawn the pipelines of every device using the global values.
     if stream_args_differ(&previous, &config) {
         crate::daemon::restart_pipeline(&app, None).await?;
     }
     Ok(())
+}
+
+/// Keys only the daemon writes: the window's copy of them may be old, so the file's stay.
+fn keep_daemon_keys(on_disk: &TabletProfile, edited: &mut TabletProfile) {
+    edited.max_refresh_hz = on_disk.max_refresh_hz;
+    edited.secure_port = on_disk.secure_port;
+    edited.api_level = on_disk.api_level;
+    for key in ["tablet_transport", "legacy_warning_shown"] {
+        match on_disk.extra.get(key) {
+            Some(value) => edited.extra.insert(key.into(), value.clone()),
+            None => edited.extra.remove(key),
+        };
+    }
 }
 
 /// Tauri command: persist one device's profile and restart only that device's pipeline if its stream arguments changed.
@@ -512,10 +566,16 @@ pub async fn save_device_profile(
     serial: String,
     profile: TabletProfile,
 ) -> Result<(), String> {
+    let guard = lock()?;
     let mut cfg = load().await;
+    let mut profile = profile;
+    if let Some(on_disk) = cfg.tablets.get(&serial) {
+        keep_daemon_keys(on_disk, &mut profile);
+    }
     let changed = profile_args_differ(cfg.tablets.get(&serial), &profile);
     cfg.tablets.insert(serial.clone(), profile);
     store(&cfg).await?;
+    drop(guard);
     if changed {
         crate::daemon::restart_pipeline(&app, Some(&serial)).await?;
     }
@@ -525,6 +585,7 @@ pub async fn save_device_profile(
 /// Tauri command: store the user's saved fade curves right away (they are shared by every device page, which saves only its own profile).
 #[tauri::command]
 pub async fn save_curve_presets(presets: Vec<CurvePreset>) -> Result<(), String> {
+    let _guard = lock()?;
     let mut cfg = load().await;
     cfg.curve_presets = presets;
     store(&cfg).await
@@ -564,6 +625,47 @@ mod last_change_wins_tests {
         );
         assert_eq!(p.fps, Some(60), "untouched pins stay");
         assert_eq!(p.label, "Tab", "device identity is never cleared");
+    }
+
+    /// Applying a device page writes the user's choices but not the window's old copy of what
+    /// the daemon records.
+    #[test]
+    fn applying_a_device_page_keeps_what_the_daemon_recorded() {
+        let on_disk = profile(|p| {
+            p.max_refresh_hz = Some(90);
+            p.extra.insert(
+                "tablet_transport".into(),
+                toml::Value::String("auto".into()),
+            );
+        });
+        let mut edited = profile(|p| {
+            p.preferred_transport = Some("usb".into());
+            p.extra.insert(
+                "tablet_transport".into(),
+                toml::Value::String("wifi".into()),
+            );
+        });
+        keep_daemon_keys(&on_disk, &mut edited);
+        assert_eq!(edited.preferred_transport.as_deref(), Some("usb"));
+        assert_eq!(edited.max_refresh_hz, Some(90));
+        assert_eq!(edited.extra, on_disk.extra);
+    }
+
+    /// A file with a typo is left as it is instead of being replaced by defaults, and a good one
+    /// is replaced whole.
+    #[test]
+    fn an_unparsable_file_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("uscreen-gui-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let broken = "fps = 90\nwifi_address = \"10.0.0.2:5555\n";
+        std::fs::write(&path, broken).unwrap();
+        let _guard = lock_at(&path).unwrap();
+        assert!(store_at(&path, &AppConfig::default()).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+        std::fs::write(&path, "fps = 90\n").unwrap();
+        store_at(&path, &AppConfig::default()).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("fps = 60"));
     }
 
     /// A global save keeps the device profiles that are on disk, not the window's stale copy.
