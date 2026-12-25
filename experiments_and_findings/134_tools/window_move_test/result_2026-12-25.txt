@@ -1,0 +1,11 @@
+== before: both windows on the second monitor: primary 0, monitors [(0, 0, 0, 1472, 920), (1, 1472, 0, 1280, 800)]
+   window A: monitor 1 rect (1962,300 300x200) maximized 0 inside_its_monitor True
+   window B: monitor 1 rect (1472,0 300x200) maximized 3 inside_its_monitor True
+   (second monitor Meta-1 removed through DisplayConfig; 1.31 s until the shell saw one monitor)
+== after the second monitor is removed: primary 0, monitors [(0, 0, 0, 1280, 800)]
+   window A: monitor 0 rect (490,300 300x200) maximized 0 inside_its_monitor True
+   window B: monitor 0 rect (0,32 300x200) maximized 3 inside_its_monitor True
+== after the second monitor is back: primary 0, monitors [(0, 0, 0, 1280, 800), (1, 1280, 0, 1472, 920)]
+   window A: monitor 0 rect (490,300 300x200) maximized 0 inside_its_monitor True
+   window B: monitor 0 rect (0,32 300x200) maximized 3 inside_its_monitor True
+gnome-shell-calendar-server[4155509]: Lost (or failed to acquire) the name org.gnome.Shell.CalendarServer - exiting
