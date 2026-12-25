@@ -33,6 +33,8 @@ headless over the DevTools protocol, the Vite dev server with the GUI's mock bac
 | clipsync (Android) | 4 | 5 | 4 | 3 | `docs/ux-audit-2026-12-24-devices.md` in clipsync-lab |
 | Gateway (Android) | 1 | 6 | 2 | 3 | `docs/ux-audit-2026-12-24-devices.md` in mcp-gateway |
 
+Draft pull requests: UScreen-Pro 15, clipsync-lab 1, mcp-gateway 26.
+
 No test suite was run: no product code changed. The website builds (195 pages, from a copy outside the repo); its one check failure is the Rust API link, which needs `cargo doc` first, as CI does. No timing was measured. Contrast ratios are computed from the theme colours.
 
 ## Choices, and how to undo them
