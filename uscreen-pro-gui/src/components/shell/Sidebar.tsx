@@ -2,7 +2,7 @@
  * Sidebar.tsx: left navigation. Lists the views, the connected devices with their state, and the
  * start/stop button of the host daemon. Pure presentation: all state and callbacks arrive as props from App.tsx.
  */
-import { Activity, FlaskConical, LoaderCircle, Play, Plus, Sliders, Square, Tablet, Usb, WifiOff } from "lucide-react";
+import { Activity, FlaskConical, LoaderCircle, Lock, Play, Plus,Sliders, Square, Tablet, Usb, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -25,6 +25,8 @@ interface Props {
   onSelect: (v: View) => void;
   /** Open the wizard; `serial` pins it to the clicked new device. */
   onAddDevice: (serial?: string) => void;
+  /** Whether app locking is switched on; its menu entry is hidden while it is off. */
+  appLock: boolean;
 }
 
 /** One row of the sidebar with an icon, label, optional badge and status. */
@@ -100,6 +102,7 @@ export function Sidebar({
   onToggleDaemon,
   onSelect,
   onAddDevice,
+  appLock,
 }: Props) {
   const selectedSerial = typeof view === "object" ? view.device : null;
   const busyLabel = daemonBusy === "starting" ? "Starting" : "Stopping";
@@ -125,6 +128,9 @@ export function Sidebar({
 
       <NavItem selected={view === "settings"} icon={<Sliders />} label="Settings" onClick={() => onSelect("settings")} />
       <NavItem selected={view === "advanced"} icon={<FlaskConical />} label="Advanced" onClick={() => onSelect("advanced")} />
+      {appLock && (
+        <NavItem selected={view === "applock"} icon={<Lock />} label="App locking" onClick={() => onSelect("applock")} />
+      )}
       <NavItem selected={view === "health"} icon={<Activity />} label="System health" onClick={() => onSelect("health")} />
 
       <Separator className="my-2" />

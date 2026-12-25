@@ -101,6 +101,11 @@ if (scenario !== "empty" && scenario !== "multi") {
   };
 }
 
+/* `?encoder=` sets the global encoder and `?applock=off` empties the app-lock list, to see the rows that depend on them. */
+const params = new URLSearchParams(location.search);
+config.encoder = params.get("encoder") ?? config.encoder;
+if (params.get("applock") === "off") config.locked_apps = [];
+
 /** A fake connected-device entry for the dev mock. */
 const dev = (d: { serial: string; model: string }, paired: boolean) => ({
   ...d,
@@ -145,7 +150,8 @@ export function installDevMock() {
         case "make_laptop_primary":
           return "The laptop's screen is the main screen again.";
         case "dynamic_pen_available":
-          return true;
+          /* `?desktop=other` answers as a session that is not GNOME Wayland. */
+          return params.get("desktop") !== "other";
         case "launch_daemon":
           running = true;
           return "Daemon started";

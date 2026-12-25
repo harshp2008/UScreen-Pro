@@ -221,7 +221,7 @@ export interface AppConfig {
 }
 
 /** Which page is showing: a named page, or a device's own settings page. */
-export type View = "settings" | "advanced" | "health" | { device: string };
+export type View = "settings" | "advanced" | "applock" | "health" | { device: string };
 
 /** Identity of a device reached over Wi-Fi. */
 export interface WirelessDeviceInfo {

@@ -42,6 +42,14 @@ export const TRANSPORTS: Option[] = [
   { value: "wifi", label: "Wi-Fi" },
 ];
 
+/**
+ * Whether the 10-bit setting can change anything with this encoder: the host streams 10 bits only with NVENC HEVC
+ * (`uses_ten_bit` in `host/src/capture/encoders.rs`), so the switch is not offered with any other.
+ */
+export function tenBitWorks(encoder: string): boolean {
+  return encoder === "hevc_nvenc";
+}
+
 /** Label of the option whose value matches, or the raw value when none does. */
 export function labelOf(options: Option[], value: string | number | undefined): string {
   return options.find((o) => o.value === String(value))?.label ?? String(value ?? "");
