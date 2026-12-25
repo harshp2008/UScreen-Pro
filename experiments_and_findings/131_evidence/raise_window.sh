@@ -70,9 +70,33 @@ wait_for "focused: COVER" || echo "the cover window never got the focus"
 echo "another app on top: $(state)"
 sleep 2
 
-"$GUI" >"$BOX/gui2.log" 2>&1 &
-second=$!
-PIDS+=("$second")
-sleep 4
+start_again() {
+    "$GUI" >"$BOX/gui2.log" 2>&1 &
+    second=$!
+    PIDS+=("$second")
+    sleep 4
+}
+start_again
 echo "app started again: $(state)"
 if kill -0 "$second" 2>/dev/null; then echo "second process:    still running"; else echo "second process:    exited"; fi
+
+# What bringing it forward does to where and how the window was.
+app='global.get_window_actors().map(a => a.meta_window).find(w => w.title === "UScreen Pro")'
+cover='global.get_window_actors().map(a => a.meta_window).find(w => w.title === "COVER")'
+shape() {
+    eval_js "(() => { const w = $app; const r = w.get_frame_rect(); return r.width + \"x\" + r.height + \" at \" + r.x + \",\" + r.y + (w.get_maximized() ? \" maximised\" : \"\") + (w.minimized ? \" minimised\" : \"\"); })()" |
+        sed -e "s/^(true, '\"//" -e "s/\"')\$//"
+}
+for case in moved maximised minimised; do
+    case "$case" in
+        moved) eval_js "$app.move_frame(true, 200, 40)" >/dev/null ;;
+        maximised) eval_js "$app.maximize(3)" >/dev/null ;;
+        minimised) eval_js "$app.unmaximize(3); $app.minimize()" >/dev/null ;;
+    esac
+    sleep 1
+    echo "$case, before:  $(shape)"
+    eval_js "$cover.activate(global.get_current_time())" >/dev/null
+    sleep 1
+    start_again
+    echo "$case, after:   $(shape) | $(state)"
+done
