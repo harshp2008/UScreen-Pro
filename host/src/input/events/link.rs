@@ -3,10 +3,20 @@
 //! message, foreground pings, and the preferred-transport switch.
 
 use super::*;
+use crate::config::tablet::{self, Panel, StreamPush};
+use crate::config::{options, FileConfig};
+
+/// Write what the device reported into the config, logging a failure.
+fn save(change: impl FnOnce(&mut FileConfig) -> bool) {
+    if let Err(e) = FileConfig::update(change) {
+        warn!("Could not save what the tablet reported: {}", e);
+    }
+}
 
 /// The tablet's native resolution and physical size; may switch the virtual display to match.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_resolution(
+    instance: u32,
     width: u32,
     height: u32,
     width_mm: u32,
@@ -34,7 +44,7 @@ pub(super) fn handle_resolution(
         }
     }
     let Some(tx) = settings_tx else { return };
-    if !crate::config::FileConfig::load().auto_resolution {
+    if !FileConfig::load().auto_resolution {
         info!("auto_resolution is off — keeping configured resolution");
         return;
     }
@@ -58,6 +68,14 @@ pub(super) fn handle_resolution(
             crate::display::edid::DEFAULT_HEIGHT_MM,
         )
     };
+    let panel = Panel {
+        width,
+        height,
+        width_mm: mm_w,
+        height_mm: mm_h,
+    };
+    let keys = options::slot_keys(instance);
+    save(|cfg| tablet::remember_panel(cfg, &keys, panel, instance == 0, options::cli_stream()));
     if new.width != width || new.height != height || new.width_mm != mm_w || new.height_mm != mm_h {
         new.width = width;
         new.height = height;
@@ -73,6 +91,7 @@ pub(super) fn handle_resolution(
 
 /// Streaming settings pushed from the tablet's settings UI (clamped to the config's limits).
 pub(super) fn handle_config(
+    instance: u32,
     bitrate: Option<u32>,
     fps: Option<u32>,
     encoder: Option<String>,
@@ -99,9 +118,17 @@ pub(super) fn handle_config(
     if let Some(f) = fps {
         new.fps = f.clamp(crate::config::MIN_FPS, crate::config::MAX_FPS);
     }
-    if let Some(e) = encoder {
-        new.encoder = e;
+    if let Some(ref e) = encoder {
+        new.encoder = e.clone();
     }
+    // Saved as clamped, and only what the tablet sent.
+    let push = StreamPush {
+        bitrate: bitrate.map(|_| new.bitrate),
+        fps: fps.map(|_| new.fps),
+        encoder,
+    };
+    let keys = options::slot_keys(instance);
+    save(|cfg| tablet::remember_push(cfg, &keys, &push, instance == 0, options::cli_stream()));
     if *tx.borrow() != new {
         info!(
             "Tablet pushed settings: encoder={} {}kbps @{}fps",

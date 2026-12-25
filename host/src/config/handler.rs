@@ -19,10 +19,11 @@ use crate::daemon::session::DaemonControlMsg;
 /// of pinned application window classes to `~/.local/share/uscreen/app_lock.json`. The companion
 /// GNOME Shell extension observes this file and confines designated application windows to
 /// the virtual display.
-pub fn sync_app_lock(connector: Option<&str>, serial: Option<&str>) {
+pub fn sync_app_lock(connector: Option<&str>, keys: &[String]) {
     let cfg = FileConfig::load();
-    let apps = serial
-        .and_then(|s| cfg.tablets.get(s))
+    let apps = keys
+        .iter()
+        .find_map(|k| cfg.tablets.get(k))
         .and_then(|p| p.locked_apps.clone())
         .unwrap_or(cfg.locked_apps);
 

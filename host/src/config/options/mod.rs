@@ -40,6 +40,19 @@ pub fn set_cli_mode(mode: InputMode) {
     let _ = CLI_MODE.set(mode);
 }
 
+/// What the command line fixed for this run.
+static CLI_STREAM: OnceLock<crate::config::tablet::CliOverrides> = OnceLock::new();
+
+/// Keep the command line's stream settings out of the config for this run.
+pub fn set_cli_stream(overrides: crate::config::tablet::CliOverrides) {
+    let _ = CLI_STREAM.set(overrides);
+}
+
+/// The stream settings the command line fixed (none unless the daemon set them).
+pub fn cli_stream() -> crate::config::tablet::CliOverrides {
+    CLI_STREAM.get().copied().unwrap_or_default()
+}
+
 /// Tests for resolving global and per-device settings into `DeviceOptions`, and for the idle-dim timer.
 #[cfg(test)]
 mod tests;

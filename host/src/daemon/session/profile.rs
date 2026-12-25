@@ -6,25 +6,36 @@ use super::*;
 ///
 /// Pre-configuring these parameters before EVDI display initialization avoids the multi-second
 /// display flash and mode-switch pipeline rebuild that occurs if defaults are changed dynamically.
-pub async fn apply_tablet_profile(serial: &str, settings_tx: &watch::Sender<EncoderSettings>) {
-    apply_profile_keys(&[serial], settings_tx, false).await;
+pub async fn apply_tablet_profile(
+    hw_id: &str,
+    serial: &str,
+    settings_tx: &watch::Sender<EncoderSettings>,
+) {
+    apply_profile_keys(&[hw_id, serial], serial, settings_tx, false).await;
 }
 
 /// Recompute a slot's [`EncoderSettings`] from the saved config and publish them.
 ///
-/// `keys` are the identifiers the device's profile may be stored under, in priority order. With
-/// no stored profile the global defaults apply. When `force` is set the settings are published
+/// `keys` are the identifiers the device's profile may be stored under, in priority order: the
+/// hardware serial first, so that a Wi-Fi `ip:port` name never gets a profile of its own.
+/// `serial` is the adb name the device is reached by now. With no stored profile the global
+/// defaults apply. When `force` is set the settings are published
 /// even if identical, with a bumped `restart_nonce`, so the capture loop kills and respawns
 /// both ffmpeg and evdi_helper rather than waiting for a value to differ.
 pub(super) async fn apply_profile_keys(
     keys: &[&str],
+    serial: &str,
     settings_tx: &watch::Sender<EncoderSettings>,
     force: bool,
 ) {
-    let serial = keys.first().copied().unwrap_or_default();
     // Never save this copy: the adb calls below take long enough for the file to change.
     let cfg = FileConfig::load();
-    let found = keys.iter().find_map(|k| cfg.tablets.get(*k).cloned());
+    let key = keys.iter().copied().find(|k| cfg.tablets.contains_key(*k));
+    let found = key.and_then(|k| cfg.tablets.get(k).cloned());
+    // Where this device's profile is, or where a new one goes.
+    let own = key
+        .or_else(|| keys.iter().copied().find(|k| !k.is_empty()))
+        .unwrap_or(serial);
     let Some(mut p) = found.or_else(|| force.then(Default::default)) else {
         if !is_fake_serial(serial) {
             let label = tokio::process::Command::new("adb")
@@ -35,7 +46,7 @@ pub(super) async fn apply_profile_keys(
                 .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
                 .unwrap_or_default();
             save_profile(FileConfig::update(|c| {
-                c.tablets.entry(serial.to_string()).or_default().label = label;
+                c.tablets.entry(own.to_string()).or_default().label = label;
                 true
             }));
         }
@@ -51,7 +62,7 @@ pub(super) async fn apply_profile_keys(
             if !label.is_empty() {
                 p.label = label.clone();
                 save_profile(FileConfig::update(|c| {
-                    let Some(entry) = c.tablets.get_mut(serial) else {
+                    let Some(entry) = c.tablets.get_mut(own) else {
                         return false;
                     };
                     entry.label = label;

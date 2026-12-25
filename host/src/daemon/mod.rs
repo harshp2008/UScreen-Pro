@@ -130,6 +130,13 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     if cli.pen_only {
         options::set_cli_mode(config::InputMode::Stylus);
     }
+    options::set_cli_stream(config::tablet::CliOverrides {
+        encoder: cli.encoder.is_some(),
+        fps: cli.fps.is_some(),
+        bitrate: cli.bitrate.is_some(),
+        width: cli.width.is_some(),
+        height: cli.height.is_some(),
+    });
     let pen_only = cli.pen_only || file_cfg.input_mode == Some(config::InputMode::Stylus);
     let max_performance_mode = cli.max_performance || file_cfg.max_performance_mode;
 
@@ -291,16 +298,6 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         }
     });
 
-    let cli_overrides = (
-        cli.encoder.is_some(),
-        cli.fps.is_some(),
-        cli.bitrate.is_some(),
-        cli.width.is_some(),
-        cli.height.is_some(),
-        cli.quality.is_some(),
-        cli.stream_scale.is_some(),
-    );
-
     let (serial_tx, serial_rx) = watch::channel(None::<String>);
 
     let mut card_rx_applock = card_rx.clone();
@@ -314,85 +311,16 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
                     .find(|c| c.card == c_idx)
                     .map(|c| c.name)
             });
-            let serial = serial_rx_applock.borrow().clone();
-            sync_app_lock(conn.as_deref(), serial.as_deref());
+            let keys = if serial_rx_applock.borrow().is_some() {
+                options::slot_keys(0)
+            } else {
+                Vec::new()
+            };
+            sync_app_lock(conn.as_deref(), &keys);
 
             tokio::select! {
                 r = card_rx_applock.changed() => if r.is_err() { break },
                 r = serial_rx_applock.changed() => if r.is_err() { break },
-            }
-        }
-    });
-
-    let serial_rx_save = serial_rx.clone();
-    let mut settings_rx_save = settings_rx.clone();
-    let save_handle = tokio::spawn(async move {
-        while settings_rx_save.changed().await.is_ok() {
-            let s = settings_rx_save.borrow().clone();
-            let mut cfg = config::FileConfig::load();
-            let (
-                has_enc_override,
-                has_fps_override,
-                has_bitrate_override,
-                has_quality_override,
-                has_scale_override,
-                has_ten_bit_override,
-            ) = if let Some(serial) = serial_rx_save.borrow().as_ref() {
-                if let Some(p) = cfg.tablets.get(serial) {
-                    (
-                        p.encoder.is_some(),
-                        p.fps.is_some(),
-                        p.bitrate.is_some(),
-                        p.quality.is_some(),
-                        p.stream_scale.is_some(),
-                        p.ten_bit.is_some(),
-                    )
-                } else {
-                    (false, false, false, false, false, false)
-                }
-            } else {
-                (false, false, false, false, false, false)
-            };
-
-            if !cli_overrides.0 && !has_enc_override {
-                cfg.encoder = s.encoder;
-            }
-            if !cli_overrides.1 && !has_fps_override {
-                cfg.fps = s.fps;
-            }
-            if !cli_overrides.2 && !has_bitrate_override {
-                cfg.bitrate = s.bitrate;
-            }
-            if !cli_overrides.3 {
-                cfg.width = s.width;
-            }
-            if !cli_overrides.4 {
-                cfg.height = s.height;
-            }
-            if !cli_overrides.5 && !has_quality_override {
-                cfg.quality = s.quality;
-            }
-            if !cli_overrides.6 && !has_scale_override {
-                cfg.stream_scale = s.stream_scale;
-            }
-            if !has_ten_bit_override {
-                cfg.ten_bit = s.ten_bit;
-            }
-            if let Some(serial) = serial_rx_save.borrow().clone() {
-                let p = cfg.tablets.entry(serial).or_default();
-                if s.width > 0 && s.height > 0 {
-                    p.width = s.width;
-                    p.height = s.height;
-                }
-                if s.width_mm > 0 && s.height_mm > 0 {
-                    p.width_mm = s.width_mm;
-                    p.height_mm = s.height_mm;
-                }
-            }
-            if let Err(e) = cfg.save() {
-                warn!("Failed to persist settings: {}", e);
-            } else {
-                info!("Settings saved to {:?}", config::config_path());
             }
         }
     });
@@ -592,7 +520,6 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         h.abort();
     }
     let _ = std::fs::remove_file(&control_sock_path);
-    save_handle.abort();
     mode_save_handle.abort();
     tray_handle.abort();
     if let Some(h) = update_handle {

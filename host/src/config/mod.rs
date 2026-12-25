@@ -9,6 +9,7 @@
 //! * `curves` - the dim/undim easing curves: named presets and cubic-bezier parsing
 //! * `modes` - the input mode (display / touchpad / stylus) and the tablet's position next to the screen
 //! * `profile` - `TabletProfile`: the per-device section of config.toml and its helpers
+//! * `tablet` - what a connected device reports, and where it is saved
 //! * `store` - reading and writing the file: locked, atomic, never over an unparsable one
 //! * `changes` - the log line saying which settings a write changed
 //! * `clean` - normalisers for free-text config values and the serde default helpers
@@ -22,6 +23,7 @@ mod modes;
 mod profile;
 mod sanitize;
 mod store;
+pub mod tablet;
 #[cfg(test)]
 pub use changes::describe as describe_changes;
 pub use clean::*;

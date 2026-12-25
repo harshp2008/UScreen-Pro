@@ -320,8 +320,11 @@ pub async fn adb_monitor(
                     dev.serial
                 );
                 announce_transport(&dev.serial);
+                // Bound before the serial is announced: whoever watches it reads these keys.
+                crate::config::options::bind(0, &[hw_id.as_str(), dev.serial.as_str()]);
                 let _ = serial_tx.send(Some(dev.serial.clone()));
-                apply_tablet_profile(&dev.serial, &settings_tx).await;
+                apply_tablet_profile(hw_id, &dev.serial, &settings_tx).await;
+                // Again: that may just have created the profile.
                 crate::config::options::bind(0, &[hw_id.as_str(), dev.serial.as_str()]);
                 if !is_fake_serial(&dev.serial) {
                     on_tablet_connected(&dev.serial, video_port, input_port, token.as_deref())
@@ -360,32 +363,8 @@ pub async fn adb_monitor(
                 ) else {
                     continue;
                 };
-                apply_tablet_profile(&dev.serial, &sess.settings_tx).await;
+                apply_tablet_profile(hw_id, &dev.serial, &sess.settings_tx).await;
                 crate::config::options::bind(instance, &[hw_id.as_str(), dev.serial.as_str()]);
-                {
-                    let mut rx = sess.settings_tx.subscribe();
-                    let serial_for_save = dev.serial.clone();
-                    tokio::spawn(async move {
-                        while rx.changed().await.is_ok() {
-                            let s = rx.borrow().clone();
-                            if s.width == 0 || s.height == 0 {
-                                continue;
-                            }
-                            let mut cfg = FileConfig::load();
-                            let p = cfg.tablets.entry(serial_for_save.clone()).or_default();
-                            let before = p.clone();
-                            p.width = s.width;
-                            p.height = s.height;
-                            if s.width_mm > 0 && s.height_mm > 0 {
-                                p.width_mm = s.width_mm;
-                                p.height_mm = s.height_mm;
-                            }
-                            if *p != before {
-                                let _ = cfg.save();
-                            }
-                        }
-                    });
-                }
                 if !is_fake_serial(&dev.serial) {
                     on_tablet_connected(
                         &dev.serial,
@@ -539,7 +518,7 @@ pub async fn adb_monitor(
                             frozen_serials.retain(|f| f != &slot_0_active_serial && *f != hw && Some(f.as_str()) != serial.as_deref());
                             let generation_before = crate::net::notices::generation(0);
                             crate::net::notices::set(0, crate::net::notices::settings_updating());
-                            apply_profile_keys(&[serial.as_deref().unwrap_or(&slot_0_active_serial), &slot_0_active_serial, &hw], &settings_tx, true).await;
+                            apply_profile_keys(&[&hw, &slot_0_active_serial], &slot_0_active_serial, &settings_tx, true).await;
                             if !is_fake_serial(&slot_0_active_serial) {
                                 let _ = setup_adb_forwarding(&slot_0_active_serial, video_port, input_port).await;
                             }
@@ -560,7 +539,7 @@ pub async fn adb_monitor(
                             if let Some(sess) = extras.get(&hw) {
                                 let generation_before = crate::net::notices::generation(instance);
                                 crate::net::notices::set(instance, crate::net::notices::settings_updating());
-                                apply_profile_keys(&[serial.as_deref().unwrap_or(&active), &active, &hw], &sess.settings_tx, true).await;
+                                apply_profile_keys(&[&hw, &active], &active, &sess.settings_tx, true).await;
                                 if !is_fake_serial(&active) {
                                     let _ = setup_adb_forwarding(&active, sess.video_port, sess.input_port).await;
                                 }
