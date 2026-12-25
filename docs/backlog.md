@@ -6,6 +6,10 @@
 
 Things we agreed to develop later, roughly by area. Nothing here is started unless it says so.
 
+## UI and UX
+- **Fix the findings of the tablet audit** (25 Dec 2026, [the list](ux-audit-2026-12-24-devices.md), record 132): 5 broken first (light-theme overlays, the gear over the close button, the wireless-only message, settings lost while disconnected, "Copy IP").
+- Checks the audit could not do: rotation, cable pull, S Pen and theme switching on the real tablet; the whole app at phone width.
+
 ## Testing and verification
 - **Camera rig for the ghost cursor.** A phone on a stand photographs the laptop screen over `adb`; a vision model answers "is there a second cursor?" (opt-in, nothing leaves the machine unless the script is run). Accuracy on a faint arrow is untested. The software-only scanout capture was dropped (experiment 103).
 - **Headless real-compositor tests in CI:** run GNOME's compositor headless to test the Shell extension and the pen menu without a person.
