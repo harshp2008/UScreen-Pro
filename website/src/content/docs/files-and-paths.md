@@ -9,6 +9,7 @@ Where UScreen Pro reads and writes. Nothing is written outside your home directo
 | Path | What it is |
 | :--- | :--- |
 | `~/.config/uscreen/config.toml` | all settings; read and written by the daemon, the desktop app and (through the daemon) the tablet app. See [Configuration](/UScreen-Pro/configuration/) |
+| `~/.config/uscreen/config.toml.lock` | empty; held while a program changes `config.toml`, so two never write at once. Safe to delete when nothing is running |
 | `~/.local/share/uscreen/` | the data directory shared with the GNOME Shell extension and the command line |
 | `~/.local/share/uscreen/uscreen.pid` | process id of the running daemon |
 | `~/.local/share/uscreen/install-result.json` | what the last install asked you to restart |

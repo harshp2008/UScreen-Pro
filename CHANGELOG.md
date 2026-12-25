@@ -9,6 +9,20 @@ Full notes for each version are on the
 1.2.12, before UScreen Pro split off, are on
 [upstream UScreen's](https://github.com/majmichu1/UScreen/releases).
 
+## Unreleased
+
+Settings that stay, and settings pages that show what works (record 131):
+
+- Connecting a device no longer rewrites the global settings, and over Wi-Fi no longer adds a new
+  profile named after the address or ignores the device's own settings.
+- A preferred transport picked on the computer is no longer undone when the tablet connects.
+- The daemon keeps settings it does not know (the Tailscale addresses were lost on every save), never
+  writes over a config file it cannot read, and no longer reverts changes made while it was busy.
+- The "Config written" log line lists only what really changed.
+- "Show Settings" in the tray brings the open window to the front.
+- Video settings have their own tab. 10-bit colour is offered only with NVENC HEVC, Position is gone on
+  GNOME (which places the screen itself), and App locking has its own page while it is switched on.
+
 ## 1.3.0-alpha.1 — 2026-12-25
 
 The first public release of UScreen Pro. **It is an alpha**: run on one setup (Ubuntu 24.04, GNOME 46

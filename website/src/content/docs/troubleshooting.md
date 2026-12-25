@@ -218,14 +218,13 @@ Intel Meteor Lake laptop on GNOME 46 (Wayland); other machines may differ.
 - 10-bit only applies to NVENC HEVC (NVIDIA). On this laptop's VAAPI, HEVC is 8-bit only and H.264
   never streams 10-bit, so a profile with 10-bit on still uses the helper encode. The first version of
   that check refused the helper encode whenever 10-bit was on; it now asks whether 10-bit would
-  really be used.
+  really be used. The settings app now shows the switch only with NVENC HEVC.
 
-### `config.toml` looks rewritten after every save
+### `config.toml` looks rewritten after every save (fixed, record 131)
 
-- Tablet tables come back in a different order on each save, and the log line "Config written"
-  lists changes such as `fps = 60 (was 90)` that did not happen: it compares tables of different
-  tablets after the reorder. Read the file itself (or load it with a TOML parser) to see the real
-  values. Cosmetic; not fixed yet.
+- Up to 1.3.0-alpha.1 the log line "Config written" listed changes such as `fps = 60 (was 90)` that
+  did not happen: it compared keys of the same name from different sections. It now names the section
+  and lists only real changes. Tablet sections can still come back in a different order.
 
 ### Building from a second git worktree
 

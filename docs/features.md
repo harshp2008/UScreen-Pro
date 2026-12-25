@@ -76,7 +76,7 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **Latency measurement** | `uscreen doctor --latency` reports stage-by-stage timings and percentiles | `capture/latency.rs`, `cli/doctor/latency.rs` | run |
 | **Software cursor option** | A compatibility mode when the fast cursor path misbehaves | `software_cursor` | run |
 | **Keep-alive display** | Keep the virtual display after the tablet is unplugged | `keep_alive` | run |
-| **Screen placement** | Right, left, above or below your real screens | `position` | run (GNOME) |
+| **Screen placement** | Right, left, above or below your real screens on KDE, X11 and Hyprland. GNOME places the screen itself (Settings > Displays) and the setting is not applied or offered there | `position` | code only (KDE, X11, Hyprland) |
 | **Several tablets** | Up to four, each its own screen, isolated from each other (updating one does not disturb another) | `daemon/session/` | run (two devices) |
 | **Remembered panels** | The panel each tablet reported is stored under its serial, so the right display is built on plug-in | `config/profile.rs` | inherited |
 
@@ -89,7 +89,7 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **Wireless pairing** | Android 11+ pairing by QR code or by pairing code, using mDNS discovery of the TLS endpoint | `net/pairing.rs`, wizard | code only for the QR path on a clean network |
 | **Legacy Wi-Fi fallback** | Android 10 and older, behind an explicit switch and a unique port per device | `allow_legacy_fallback` | code only |
 | **Automatic Wi-Fi provisioning** | Plug in once; Wi-Fi is ready for when the cable comes out | `auto_enable_wifi_adb` | run |
-| **Transport preference** | USB / Auto / Wi-Fi per device; the cable wins when both are there | device settings | run |
+| **Transport preference** | USB / Auto / Wi-Fi per device, picked on the computer or the tablet, the newer choice winning; in Auto the cable wins when both are there | device settings | tests (record 131); not yet run on the tablet |
 | **Tailscale** | Connect over a Tailscale address when the LAN will not do | wizard | **experimental** |
 | **Router-isolation diagnosis** | When the tablet cannot reach the computer the wizard says why (MAC randomization, AP isolation) and how to fix it, instead of spinning | `ROUTER_BLOCKED`, wizard | run |
 | **Reconnect that does not give up** | Sockets retry every 2 s; the app can tell "host offline" from "waiting" | `HostLink.kt` | run |
@@ -141,7 +141,7 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **New app** | Tauri 2 + React, Material 3 look, frameless window, light and dark themes | `uscreen-pro-gui/` | run |
 | **Device wizard** | Five steps: Prepare Device, Connect USB, Install, Wireless, Finish, with pictures of the USB-debugging steps | `AddDeviceWizard.tsx` | run |
 | **Device pages** | Identity and nickname, transport, display and video, input mode, power, app locking, with an override per row | `views/DeviceSettings.tsx` | run |
-| **Global settings** | The defaults every device inherits | `views/GlobalSettings.tsx` | run |
+| **Global settings** | The defaults every device inherits, video and encoding on their own tab; settings that cannot work in this session are not offered | `views/GlobalSettings.tsx` | run |
 | **System health** | Daemon state, control socket, build (with a *dirty* flag), device tools, Restart ADB, Force Reinstall APK | `views/Health.tsx` | run |
 | **Start, stop, pause** | A real Pause for one device; stopping the daemon keeps the window open | `daemon.rs` | run |
 | **Forget a device** | Remove a device and its profile | `forget.rs` | run |
@@ -167,16 +167,16 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **Freeze fixes on Intel** | A DRM race between EVDI and i915 that froze the desktop on plug-in was traced and prevented (module load order, udev rule) | experiments 2 and 56 | run |
 | **`uscreen doctor`** | One command checks the machine, the tablet, the display and the settings, and gives a hint for each failure | `cli/doctor/` | inherited, extended |
 | **`uscreen check-encoder`** | Tells whether an encoder can really encode a frame | `capture/encoders.rs` | run |
-| **Atomic config writes** | A crash mid-write cannot leave a truncated file | `config/` | inherited |
+| **Safe config writes** | The daemon and the desktop app change the file under one lock and swap it in whole; unknown keys are kept; a file that cannot be read is never overwritten | `config/store.rs` | tests (record 131) |
 | **One daemon** | PID and socket handling stop two daemons fighting for the capture device | `config/handler.rs` | run |
-| **Tray icon** | State line, the three modes (Screen, Touchpad, Graphics tablet) as radio items, a Pen submenu (Pen, Mouse, Dynamic) in graphics tablet mode, Show Settings, Stop, and an update notice; a choice acts on the connected tablet; the window survives "Stop Daemon" | `daemon/tray.rs` | run |
+| **Tray icon** | State line, the three modes (Screen, Touchpad, Graphics tablet) as radio items, a Pen submenu (Pen, Mouse, Dynamic) in graphics tablet mode, Show Settings (brings an open window to the front), Stop, and an update notice; a choice acts on the connected tablet; the window survives "Stop Daemon" | `daemon/tray.rs` | run |
 
 ## 12. Desktop integration
 
 | Feature | What it does | Where | Status |
 |---|---|---|---|
 | **GNOME Shell extension** | Four jobs inside the Shell: app lock, pen routing, a context probe for the menu, and the pen menu | `extensions/uscreen-app-lock/` | run (GNOME 46) |
-| **App locking** | Keep chosen apps on the tablet's monitor | `appLock.js`, Advanced page | run |
+| **App locking** | Keep chosen apps on the tablet's monitor | `appLock.js`; switched on in Advanced, list on the App locking page | run |
 | **Desktop backends** | One directory per desktop (GNOME, X11, KDE, Hyprland, COSMIC, generic); a feature that needs a capability does nothing where it is missing | `host/src/desktop/` | GNOME run; others code only |
 | **GNOME Shell version table** | One row per Shell version, with a `tested`, `declared` or `unloadable` status and a checker | `compat/versions.js` | run |
 | **Input mapping** | Pen and touch are mapped to the tablet's monitor on GNOME (Mutter), X11, KDE, Hyprland and Cinnamon | `host/src/input/mapping.rs` | GNOME run |
