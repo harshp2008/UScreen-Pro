@@ -38,6 +38,8 @@ data class HostConfig(
     val touchOnLockScreen: Boolean = false,
     val keepDisplayAliveWhenLocked: Boolean = true,
     val keepConnectedInBackground: Boolean = false,
+    /** Host only: keep this tablet's screen on the computer while the app is not on screen (record 134). */
+    val keepDisplayInBackground: Boolean = true,
     val blankPenOnly: Boolean = true,
     val orientation: String = "auto",
     val themeMode: String = "system",
@@ -89,6 +91,7 @@ data class HostConfig(
         "touch_on_lock_screen" -> (value as? Boolean)?.let { copy(touchOnLockScreen = it) }
         "keep_display_alive_when_locked" -> (value as? Boolean)?.let { copy(keepDisplayAliveWhenLocked = it) }
         "keep_connected_in_background" -> (value as? Boolean)?.let { copy(keepConnectedInBackground = it) }
+        "keep_display_in_background" -> (value as? Boolean)?.let { copy(keepDisplayInBackground = it) }
         "blank_pen_only" -> (value as? Boolean)?.let { copy(blankPenOnly = it) }
         "orientation" -> (value as? String)?.let { copy(orientation = it) }
         "theme_mode" -> (value as? String)?.let { copy(themeMode = it) }
@@ -166,6 +169,7 @@ data class HostConfig(
             touchOnLockScreen = o.optBoolean("touch_on_lock_screen", base.touchOnLockScreen),
             keepDisplayAliveWhenLocked = o.optBoolean("keep_display_alive_when_locked", base.keepDisplayAliveWhenLocked),
             keepConnectedInBackground = o.optBoolean("keep_connected_in_background", base.keepConnectedInBackground),
+            keepDisplayInBackground = o.optBoolean("keep_display_in_background", base.keepDisplayInBackground),
             blankPenOnly = o.optBoolean("blank_pen_only", base.blankPenOnly),
             orientation = o.optString("orientation", base.orientation),
             themeMode = o.optString("theme_mode", base.themeMode),

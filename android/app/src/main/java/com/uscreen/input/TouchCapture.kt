@@ -212,6 +212,8 @@ class TouchCapture {
                 put("type", "ping")
             }.toString())
             Log.i(TAG, "Sent initial connection ping")
+            // A new connection starts with no word from the app: say whether it is on the screen.
+            webSocket.send(visibilityMessage(appVisible))
         }
 
         /**
@@ -989,6 +991,20 @@ class TouchCapture {
         if (isConnected) webSocket?.send("""{"type":"wake"}""")
     }
 
+    /** Whether the app is on the tablet's screen (between onStart and onStop). */
+    @Volatile
+    private var appVisible = true
+
+    /**
+     * The app came onto the screen or left it. The host uses this to keep or remove the virtual
+     * display while the app is away (its "Keep the screen while the app is in the background"
+     * setting, record 134). Sent now if the link is up, and again after every connect.
+     */
+    fun setAppVisible(visible: Boolean) {
+        appVisible = visible
+        if (isConnected) webSocket?.send(visibilityMessage(visible))
+    }
+
     /**
      * Send a foreground hello/reconnect ping to the host so it re-asserts
      * adb reverse port forwarding immediately upon app resume.
@@ -1495,3 +1511,10 @@ and consults it when choosing between the device's adb entries.
         isConnected = false
     }
 }
+
+/** The `app_visibility` message: the app is on the tablet's screen (`true`) or has left it. */
+internal fun visibilityMessage(visible: Boolean): String =
+    JSONObject().apply {
+        put("type", "app_visibility")
+        put("visible", visible)
+    }.toString()
