@@ -110,6 +110,24 @@ The kernel and `systemd-oomd` killed browser, editor and other processes, and th
 
 **Found then: unanswered Wi-Fi connects pile up.** 21 to 22 `adb connect` processes, about 160 MB together, steady over 200 s, all children of the daemon, all to a tablet address that does not answer. `adb_connect_ok` in `host/src/net/pairing.rs` stops waiting after 5 s but does not set `kill_on_drop`, so each process lives until the network gives up, about 130 s. It did not cause the memory shortage. **Not fixed**: the change is one line (`.kill_on_drop(true)`), and it needs a test on Wi-Fi and a new release.
 
+## A second shortage, 11:42 to 11:45, and the desktop went down
+
+| Time | What the logs show |
+| :--- | :--- |
+| 11:41:57 | the OOM killer takes a process of `uscreen.service` |
+| 11:42:17 | the capture helper is gone and the virtual screen with it (kernel: `evdi` card0 disconnected) |
+| 11:42:18 | UScreen's guard: compositor probe stalled |
+| 11:42:33 and 11:42:54 | UScreen is started again (killed once more in between) |
+| 11:42:55 on | the new daemon finds GNOME not answering; the guard waits and creates no screen |
+| 11:42:56 | GNOME Shell logs two failed monitor assertions (`logical_monitor != NULL`) |
+| 11:43:49 | a command from another session, not this one, runs `swapoff -a` with swap in use, then installs zram |
+| 11:44:04 | GNOME Shell crashes: "Received an X Window System error", signal 5 |
+| 11:45:42 | the session is over; the laptop is at the login screen |
+
+**Did UScreen take part?** Its screen vanished abruptly and GNOME stalled a second later, so it may have. The laptop was out of memory at the same moment, and `swapoff` came on top, so the logs cannot separate them. Afterwards the guard did what it is for: no screen was put on a compositor that was not answering, and it stopped with no strikes. The service is enabled and should start with the next login (not verified).
+
+**Open question, not changed**: `OOMScoreAdjust=300` makes UScreen go first so that the desktop survives, but that also removes a monitor abruptly at the worst moment. Protecting the helper alone, or the whole service, is a choice with its own risk and needs a test.
+
 ## Found, not changed
 
 - The `.rpm` and the Arch package have not been run with a tablet.
@@ -126,7 +144,7 @@ The kernel and `systemd-oomd` killed browser, editor and other processes, and th
 
 **To do**: nothing for this release. Next: the items under "Not verified" and the open bugs.
 
-**Open bugs**: the tablet stays on the software decoder after a fallback; unanswered `adb connect` processes pile up to about 22 (cause found, above); the desktop stalled twice when one daemon replaced another (record 129); after a safety trip and a restart the tablet has no picture until `uscreen reset-guard`.
+**Open bugs**: the tablet stays on the software decoder after a fallback; unanswered `adb connect` processes pile up to about 22 (cause found, above); the desktop stalled twice when one daemon replaced another (record 129); after a safety trip and a restart the tablet has no picture until `uscreen reset-guard`; a killed capture helper removes the screen abruptly, and GNOME stalled right after (once, above).
 
 ## Sources
 
