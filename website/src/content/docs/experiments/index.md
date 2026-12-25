@@ -147,6 +147,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [129](/UScreen-Pro/experiments/129-uscreen-pro-next-to-the-original-uscreen-1-2-22-on-the-same-laptop-and/) | UScreen Pro next to the original UScreen 1.2.22, on the same laptop and tablet | Pro puts more frames on the tablet (above all on a still screen), moves the cursor more smoothly and shows a picture sooner after a reconnect. |
 | [130](/UScreen-Pro/experiments/130-building-and-checking-the-1-3-0-alpha-1-release-files-and-whether-the/) | Building and checking the 1.3.0-alpha.1 release files, and whether the branch is safe... | PASS. 1.3.0-alpha.1 is published as a prerelease; the published .deb downloads and installs on a clean Ubuntu 24.04. |
 | [131](/UScreen-Pro/experiments/131-settings-that-would-not-stay-and-settings-pages-that-offered-what-coul/) | Settings that would not stay, and settings pages that offered what could not work | PASS by test, on the laptop only. |
+| [134](/UScreen-Pro/experiments/134-grey-bands-flashing-on-the-tablet-and-splitting-keep-alive-display/) | Grey bands flashing on the tablet, and splitting "Keep alive display" | PASS by test on the laptop: B1 fixed, keep-alive split built, windows shown to move off a removed screen in a headless GNOME Shell. |
 
 ## Sources
 

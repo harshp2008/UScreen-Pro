@@ -11,6 +11,19 @@ Full notes for each version are on the
 
 ## Unreleased
 
+Grey bands on the tablet and "Keep alive display" in two (record 134):
+
+- A failed encoder test at start-up (VA-API not ready yet, as after a GNOME Shell crash) no longer
+  saves the fallback encoder to the config for good. The working one stands in for that run, and the
+  chosen one is tried again when a tablet connects. This is what had switched the stream to 14-slice
+  libx264, and each grey band on the tablet was one of those slices.
+- "Keep alive display" is now two settings. After the tablet is unplugged: remove its screen, keep
+  it for 1 to 120 minutes, or keep it until the tablet comes back. While the tablet is plugged in but
+  the UScreen app is not on its screen: keep the screen, or remove it so its windows move to the
+  laptop and come back with the app. Both can be set per device; the second also on the tablet.
+- The tablet app tells the computer when it leaves the screen and comes back (`app_visibility`).
+- Keep-alive changes apply at once, without Apply.
+
 Settings that stay, and settings pages that show what works (record 131):
 
 - Connecting a device no longer rewrites the global settings, and over Wi-Fi no longer adds a new

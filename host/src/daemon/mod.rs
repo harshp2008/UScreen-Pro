@@ -6,6 +6,7 @@
 
 pub mod guard;
 pub mod main_screen;
+pub mod presence;
 pub mod pressure;
 pub mod runtime;
 pub mod session;
@@ -88,25 +89,11 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
 
     let encoder = match cli.encoder.clone() {
         Some(e) => e,
+        // A working stand-in is used for this run only and never written to the config
+        // (record 134): `resolve` records it, and the capture loop tries the configured
+        // encoder again when a tablet connects.
         None => match encoders::resolve(&file_cfg.encoder).await {
-            Some(e) => {
-                if e != file_cfg.encoder {
-                    // Probing took a while: replace only the value that was probed.
-                    let saved = config::FileConfig::update(|c| {
-                        let probed = c.encoder == file_cfg.encoder;
-                        if probed {
-                            c.encoder = e.clone();
-                        }
-                        probed
-                    });
-                    match saved {
-                        Ok(true) => info!("Saved encoder = {} to the config", e),
-                        Ok(false) => {}
-                        Err(err) => warn!("Could not save the encoder choice: {}", err),
-                    }
-                }
-                e
-            }
+            Some(e) => e,
             None => anyhow::bail!(
                 "No working H.264 encoder: ffmpeg could not encode a frame with any of {}. \
                  On Fedora, ffmpeg from RPM Fusion is needed; elsewhere check that ffmpeg \
@@ -157,7 +144,6 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         instance: 0,
         card: vdisplay::evdi_cards().first().copied(),
         max_performance_mode,
-        keep_alive: file_cfg.keep_alive,
     };
 
     let token: Option<String> = if file_cfg.require_token {
@@ -210,7 +196,6 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         height_mm: edid::DEFAULT_HEIGHT_MM,
         stream_scale,
         ten_bit: file_cfg.ten_bit,
-        keep_alive: file_cfg.keep_alive,
         restart_nonce: 0,
     });
 
@@ -236,35 +221,28 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
 
     info!("=== uscreen daemon starting ===");
     info!("  Resolution: {}x{} @ {}fps", width, height, fps);
-    info!("  Encoder: {}", encoder);
+    match encoders::stand_in::current() {
+        Some(s) => info!(
+            "  Encoder: {} for now, standing in for {} ({}); the config is unchanged",
+            s.using, s.configured, s.reason
+        ),
+        None => info!("  Encoder: {}", encoder),
+    }
     info!("  Bitrate: {} kbps", bitrate);
     info!("  Stream port: {}", video_port);
     info!("  Input port: {}", input_port);
 
-    let (tablet_tx, mut tablet_rx) = watch::channel(false);
+    let (tablet_tx, tablet_rx) = watch::channel(false);
     let tray_tablet_rx = tablet_tx.subscribe();
 
     let (gate_tx, gate_rx) = watch::channel(false);
+    let (hold_tx, hold_rx) = watch::channel(false);
     main_screen::watch_slot(0, gate_tx.subscribe());
     // Only Display mode runs the pipeline: Touchpad and Stylus mode keep it down (no EVDI capture,
-    // no ffmpeg, nothing on the USB link but input).
+    // no ffmpeg, nothing on the USB link but input). Whether the display stays after an unplug or
+    // while the app is in the background is decided in `presence` (record 134).
     options::spawn_config_watcher();
-    let mut touchpad_rx_gate = options::options_rx(0);
-    tokio::spawn(async move {
-        let mut last = false;
-        loop {
-            let streams = touchpad_rx_gate.borrow().input_mode.streams_video();
-            let active = *tablet_rx.borrow() && streams;
-            if active != last {
-                last = active;
-                let _ = gate_tx.send(active);
-            }
-            tokio::select! {
-                r = tablet_rx.changed() => if r.is_err() { break },
-                r = touchpad_rx_gate.changed() => if r.is_err() { break },
-            }
-        }
-    });
+    presence::spawn_gate(0, tablet_rx, gate_tx, hold_tx);
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
@@ -277,7 +255,7 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     let settings_rx_cap = settings_rx.clone();
     let cap_handle = tokio::spawn(async move {
         if let Err(e) = capture_mgr
-            .stream_frames(video_tx_cap, settings_rx_cap, gate_rx, shutdown_rx)
+            .stream_frames(video_tx_cap, settings_rx_cap, gate_rx, hold_rx, shutdown_rx)
             .await
         {
             error!("Capture manager failed: {}", e);
@@ -434,7 +412,6 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
             instance: 0,
             card: None,
             max_performance_mode,
-            keep_alive: file_cfg.keep_alive,
         },
         video_port,
         input_port,

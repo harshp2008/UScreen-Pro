@@ -2,7 +2,8 @@
 """
 Checks that the settings synced between the computer and the tablet exist on every side:
 the host's `config_update` message (host/src/config/options/device.rs), the tablet app's `HostConfig.withSetting`
-(android .../HostLink.kt) and the desktop app's per-device settings type (uscreen-pro-gui/src/components/power/shared.ts).
+(android .../HostLink.kt) and the desktop app's per-device settings types (uscreen-pro-gui/src/components/power/shared.ts and
+KeepAliveRows.tsx).
 Exits 1 and lists the differences, minus the known one-sided settings below.
 """
 import re
@@ -30,9 +31,17 @@ def tablet_keys() -> set[str]:
     return set(re.findall(r'^\s*"([a-z_0-9]+)" ->', src, re.M)) | set(re.findall(r'\.opt[A-Za-z]+\("([a-z_0-9]+)"', src))
 
 def desktop_keys() -> set[str]:
-    src = (ROOT / "uscreen-pro-gui/src/components/power/shared.ts").read_text()
-    block = src[src.index("interface Values"):] if "interface Values" in src else src
-    return set(re.findall(r"^\s+([a-z_0-9]+)\??: (?:boolean|number|string);", block, re.M))
+    keys = set()
+    # The power panel's values, and the keep-alive rows of the display section (record 134).
+    for rel, start in [
+        ("uscreen-pro-gui/src/components/power/shared.ts", "interface Values"),
+        ("uscreen-pro-gui/src/components/KeepAliveRows.tsx", "interface KeepAliveValues"),
+    ]:
+        src = (ROOT / rel).read_text()
+        block = src[src.index(start):] if start in src else src
+        block = block[: block.find("\n}") + 2] if start in src else block
+        keys |= set(re.findall(r"^\s+([a-z_0-9]+)\??: (?:boolean|number|string);", block, re.M))
+    return keys
 
 def main() -> int:
     host, tablet, desktop = host_keys(), tablet_keys(), desktop_keys()

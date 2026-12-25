@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Record 134: headless decoder probe. Its own package, so it installs beside the UScreen app and never replaces it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.uscreen.decoderprobe">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
+    <application android:label="UScreen decoder probe" android:hasCode="true" android:largeHeap="true" />
+    <instrumentation
+        android:name=".Probe"
+        android:targetPackage="com.uscreen.decoderprobe"
+        android:label="UScreen decoder probe" />
+</manifest>

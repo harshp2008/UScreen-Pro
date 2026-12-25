@@ -40,6 +40,7 @@ The first message must be `{"type":"auth","token":"..."}`. The server replies wi
 | `touchpad_raw` | Touchpad mode with native gestures: every finger that is down, raw |
 | `gesture` | `pinch`, `workspace_prev`, `workspace_next` |
 | `rendered`, `wake`, `ping` | the frame counter and decode time, a wake after dimming, a keep-alive |
+| `app_visibility` | `visible` true or false: the app came onto the tablet's screen or left it; sent on start, on stop and after each connect. With `keep_display_in_background` off the daemon removes the screen while the app is away (record 134) |
 
 Messages to the tablet are `config_update` (the effective settings) and the notices `paused`, `resumed`, `settings_updating`, `settings_applied`, `updating`, `update_done` and `unpaired`.
 

@@ -12,6 +12,12 @@ pub struct DeviceOptions {
     pub touch_on_lock_screen: bool,
     pub keep_display_alive_when_locked: bool,
     pub keep_connected_in_background: bool,
+    /// Keep the virtual display after the tablet is unplugged (host only, record 134).
+    pub keep_alive: bool,
+    /// Minutes `keep_alive` lasts, 0 for no limit (host only).
+    pub keep_alive_minutes: u32,
+    /// Keep the virtual display while the app is in the background (host only).
+    pub keep_display_in_background: bool,
     pub blank_pen_only: bool,
     pub orientation: String,
     pub theme_mode: String,
@@ -79,6 +85,9 @@ impl DeviceOptions {
         g.touch_on_lock_screen = pick!(touch_on_lock_screen);
         g.keep_display_alive_when_locked = pick!(keep_display_alive_when_locked);
         g.keep_connected_in_background = pick!(keep_connected_in_background);
+        g.keep_alive = pick!(keep_alive);
+        g.keep_alive_minutes = pick!(keep_alive_minutes);
+        g.keep_display_in_background = pick!(keep_display_in_background);
         g.blank_pen_only = pick!(blank_pen_only);
         g.orientation = pick!(orientation);
         g.theme_mode = pick!(theme_mode);
@@ -122,6 +131,9 @@ impl DeviceOptions {
             touch_on_lock_screen: g.touch_on_lock_screen,
             keep_display_alive_when_locked: g.keep_display_alive_when_locked,
             keep_connected_in_background: g.keep_connected_in_background,
+            keep_alive: g.keep_alive,
+            keep_alive_minutes: g.keep_alive_minutes,
+            keep_display_in_background: g.keep_display_in_background,
             blank_pen_only: g.blank_pen_only,
             orientation: g.orientation.clone(),
             theme_mode: g.theme_mode.clone(),
@@ -167,6 +179,7 @@ impl DeviceOptions {
             "touch_on_lock_screen": self.touch_on_lock_screen,
             "keep_display_alive_when_locked": self.keep_display_alive_when_locked,
             "keep_connected_in_background": self.keep_connected_in_background,
+            "keep_display_in_background": self.keep_display_in_background,
             "blank_pen_only": self.blank_pen_only,
             "orientation": self.orientation,
             "theme_mode": self.theme_mode,

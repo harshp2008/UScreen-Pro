@@ -46,9 +46,15 @@ pub struct TabletProfile {
     /// Wi-Fi connection endpoint (IP:port) for wireless streaming.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wifi_address: Option<String>,
-    /// Keep virtual display active when tablet disconnects (throttled to 1 FPS).
+    /// Keep the virtual display after this tablet is unplugged; unset inherits the global value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep_alive: Option<bool>,
+    /// Minutes `keep_alive` lasts after an unplug, 0 for no limit; unset inherits the global value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_alive_minutes: Option<u32>,
+    /// Keep the display while this tablet's app is in the background; unset inherits the global value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_display_in_background: Option<bool>,
     /// Application window locking: allowed apps on this monitor.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked_apps: Option<Vec<String>>,

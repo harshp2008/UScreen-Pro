@@ -102,6 +102,14 @@ pub(super) fn handle_event(
             crate::config::options::set_from_device(instance, &key, &value);
         }
         InputEvent::Ping => link::handle_ping(ping_notify),
+        InputEvent::AppVisibility { visible } => {
+            tracing::info!(
+                "Slot {}: the app {} the tablet's screen",
+                instance + 1,
+                if visible { "is on" } else { "left" }
+            );
+            crate::daemon::presence::told_visible(instance, visible);
+        }
         InputEvent::DecoderEvent { event, detail } => log_decoder_event(&event, &detail),
         InputEvent::PreferredTransport { transport } => {
             link::handle_preferred_transport(instance, &transport)

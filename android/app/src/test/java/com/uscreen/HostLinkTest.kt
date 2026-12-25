@@ -214,6 +214,18 @@ class HostLinkTest {
         assertEquals(true, HostConfig.fromJson(org.json.JSONObject("""{"touchpad_shape":"full_screen"}"""), base).nativeGestures)
     }
 
+    /** Keeping the screen while the app is away (record 134) defaults to on and follows the host's JSON. */
+    @Test
+    fun keepDisplayInBackgroundDefaultsToOnAndFollowsTheHost() {
+        val base = HostConfig()
+        assertTrue(base.keepDisplayInBackground)
+        assertEquals(false, base.withSetting("keep_display_in_background", false)?.keepDisplayInBackground)
+        assertEquals(null, base.withSetting("keep_display_in_background", "no"))
+        val off = HostConfig.fromJson(org.json.JSONObject("""{"keep_display_in_background":false}"""), base)
+        assertFalse(off.keepDisplayInBackground)
+        assertTrue(HostConfig.fromJson(org.json.JSONObject("""{"show_stats":true}"""), base).keepDisplayInBackground)
+    }
+
     /** Touchpad sensitivity defaults to 100 and is clamped to its range (50 to 200). */
     @Test
     fun touchpadSensitivityDefaultsTo100AndStaysInRange() {

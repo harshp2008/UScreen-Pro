@@ -104,6 +104,51 @@ fn tablet_settings_become_device_overrides() {
     assert!(set_override(&mut p, "nonsense", &json!(true)).is_err());
 }
 
+/// The keep-alive settings (record 134) follow the global-then-device rule; the tablet can set
+/// only the background one, which is the one about its own app.
+#[test]
+fn keep_alive_settings_follow_the_device_override() {
+    let cfg = FileConfig {
+        keep_alive: true,
+        keep_alive_minutes: 30,
+        ..FileConfig::default()
+    };
+    let g = DeviceOptions::resolve(&cfg, None);
+    assert!(g.keep_alive && g.keep_alive_minutes == 30 && g.keep_display_in_background);
+    let p = TabletProfile {
+        keep_alive_minutes: Some(0),
+        keep_display_in_background: Some(false),
+        ..TabletProfile::default()
+    };
+    let o = DeviceOptions::resolve(&cfg, Some(&p));
+    assert!(o.keep_alive, "inherited");
+    assert_eq!(o.keep_alive_minutes, 0);
+    assert!(!o.keep_display_in_background);
+    assert_eq!(
+        o.config_update()["keep_display_in_background"],
+        json!(false)
+    );
+
+    let mut p = TabletProfile::default();
+    assert_eq!(
+        set_override(&mut p, "keep_display_in_background", &json!(false)),
+        Ok(true)
+    );
+    assert_eq!(p.keep_display_in_background, Some(false));
+    assert!(set_override(&mut p, "keep_alive", &json!(true)).is_err());
+    assert!(set_override(&mut p, "keep_alive_minutes", &json!(5)).is_err());
+}
+
+/// A config written before record 134 (only `keep_alive`) keeps its meaning: no limit, and the
+/// display stays while the app is in the background.
+#[test]
+fn an_old_keep_alive_config_keeps_its_meaning() {
+    let cfg: FileConfig = toml::from_str("keep_alive = true\n").unwrap();
+    assert!(cfg.keep_alive);
+    assert_eq!(cfg.keep_alive_minutes, 0);
+    assert!(cfg.keep_display_in_background);
+}
+
 /// The old `pen_only` and `touchpad_mode` flags migrate to `input_mode` when the config is loaded.
 #[test]
 fn legacy_flags_migrate_to_input_mode() {
@@ -134,6 +179,7 @@ fn config_update_carries_every_option() {
         "touch_on_lock_screen",
         "keep_display_alive_when_locked",
         "keep_connected_in_background",
+        "keep_display_in_background",
         "blank_pen_only",
         "orientation",
         "theme_mode",

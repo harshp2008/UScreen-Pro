@@ -860,6 +860,7 @@ class MainActivity : AppCompatActivity() {
     /** Connects the input link and pings the host. */
     override fun onStart() {
         super.onStart()
+        touchCapture?.setAppVisible(true)
         touchCapture?.connect()
         touchCapture?.sendPing()
     }
@@ -871,6 +872,8 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         inForeground = false
         if (::dimmer.isInitialized) dimmer.restoreSystem()
+        // Before any disconnect below, so the word goes out ahead of the close.
+        touchCapture?.setAppVisible(false)
         if (!prefs.keepConnectedInBackground) {
             Log.i("UScreen", "App backgrounded and keepConnectedInBackground is false — disconnecting")
             videoReceiver?.stop()

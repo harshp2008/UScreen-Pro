@@ -80,6 +80,8 @@ Pro is smoother and comes back faster; it costs more tablet CPU and, at the medi
 
 **1.3.0-alpha.1, an alpha.** Run on **Ubuntu 24.04, GNOME 46, Wayland** with a Galaxy Tab S9 FE+ and its S Pen, including pen pressure in Krita. **Not verified:** other computers and tablets, Tailscale and QR pairing. The screenshots are the app's sample data, not a connected tablet.
 
+**Not released yet** ([record 134](experiments_and_findings/134_tablet_flashes_and_keep_alive_split.md)): the fix for the grey bands' cause (a failed encoder test no longer changes the config) and "Keep alive display" split into an after-unplug choice (remove, keep N minutes, keep) and a rule for when the tablet's app is in the background. Tested by unit tests and in a headless GNOME Shell, not yet on the tablet; the live numbers in that record were taken on 1.3.0-alpha.1 (v8f63253).
+
 ## Credits
 
 UScreen Pro started from **[UScreen](https://github.com/majmichu1/UScreen)** by majmichu1 and keeps its idea, its virtual-display capture and its adb link. The desktop app, the tablet app, the input engine and the installer are new, and most of the rest has been reworked. MIT licence, see [`LICENSE`](LICENSE) and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md). Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). How the pieces fit: [`docs/architecture/overview.md`](docs/architecture/overview.md); adding a desktop or distribution: [`docs/architecture/platform-modularity.md`](docs/architecture/platform-modularity.md).

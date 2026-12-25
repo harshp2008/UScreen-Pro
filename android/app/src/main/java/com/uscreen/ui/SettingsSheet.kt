@@ -544,6 +544,13 @@ fun SettingsSheet(
                             hostConfig.keepConnectedInBackground,
                             { onSetting("keep_connected_in_background", it) }
                         )
+                        SwitchRow(
+                            "Keep this screen when you leave the app",
+                            "Off: the computer removes this screen while UScreen is in the background, so its " +
+                                "windows move to the computer's own screen. They come back when you return.",
+                            hostConfig.keepDisplayInBackground,
+                            { onSetting("keep_display_in_background", it) }
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
 

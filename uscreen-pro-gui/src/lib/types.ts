@@ -90,6 +90,9 @@ export interface TabletProfile {
   ten_bit?: boolean;
   wifi_address?: string;
   keep_alive?: boolean;
+  /** Minutes keep_alive lasts, 0 for no limit (record 134). */
+  keep_alive_minutes?: number;
+  keep_display_in_background?: boolean;
   locked_apps?: string[];
   /** Input mode of this device; unset inherits the global one. */
   input_mode?: InputMode;
@@ -160,6 +163,10 @@ export interface AppConfig {
   hevc_low_latency_tuning: boolean;
   software_cursor: boolean;
   keep_alive: boolean;
+  /** Minutes keep_alive lasts after an unplug, 0 for no limit (record 134). */
+  keep_alive_minutes: number;
+  /** Keep the tablet's screen while its app is in the background. */
+  keep_display_in_background: boolean;
   locked_apps: string[];
   allow_legacy_fallback: boolean;
   auto_enable_wifi_adb: boolean;
