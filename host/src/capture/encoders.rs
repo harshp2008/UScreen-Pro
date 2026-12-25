@@ -9,6 +9,8 @@
 
 use tracing::{info, warn};
 
+pub mod stand_in;
+
 /// In order of preference. NVENC and VAAPI are the two hardware paths this
 /// project tunes for; libx264 works everywhere and is what a laptop without
 /// either falls back to.
@@ -264,9 +266,9 @@ pub async fn resolve(configured: &str) -> Option<String> {
         Ok(()) => return Some(configured.to_string()),
         Err(e) => e,
     };
-    // Once more before overriding what the user chose: at login a hybrid
+    // Once more before standing in for what the user chose: at login a hybrid
     // laptop's discrete GPU may still be waking up, or its driver still
-    // loading, and replacing the encoder is saved to the config.
+    // loading. A stand-in is for this run only (see `stand_in`).
     info!(
         "Encoder {} failed a test frame ({}), trying once more",
         configured, first
@@ -290,11 +292,15 @@ pub async fn resolve(configured: &str) -> Option<String> {
     }
     match fallback {
         Some(e) => {
+            // Record 134: this used to be saved to the config, so a failure in the minute after a
+            // GNOME Shell crash made libx264 permanent. Now the config keeps the owner's choice and
+            // it is tried again when a tablet next connects.
             warn!(
-                "Encoder {} does not work on this machine ({}) — using {} instead. \
-                 (Set `encoder` in the config or the GUI to keep a different choice.)",
-                configured, reason, e
+                "Encoder {} failed its test frame ({}) — using {} until it works again. \
+                 The config still says {}; it is tried again when a tablet connects.",
+                configured, reason, e, configured
             );
+            stand_in::note(configured, e, &reason);
             Some(e.to_string())
         }
         None => {

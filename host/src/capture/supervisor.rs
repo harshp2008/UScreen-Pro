@@ -101,7 +101,8 @@ impl CaptureManager {
                     // guard enforces the real minimum gap before the reconnect.
                     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                 }
-                self.config.encoder = s.encoder;
+                // The configured encoder, or the one standing in for it this run (record 134).
+                self.config.encoder = super::encoders::stand_in::effective(&s.encoder);
                 self.config.fps = s.fps;
                 self.config.bitrate = s.bitrate;
                 self.config.width = s.width;
@@ -202,6 +203,12 @@ impl CaptureManager {
                         continue;
                     }
                 }
+                // A new virtual display is about to appear, so the encoder is chosen afresh: an
+                // encoder that failed at daemon start is tried again here, at most once a minute,
+                // and used from now on if it works (record 134). Doing it here, and not in the
+                // middle of a session, means switching back never re-plugs a screen in use.
+                let wanted = settings_rx.borrow().encoder.clone();
+                self.config.encoder = super::encoders::stand_in::for_new_pipeline(&wanted).await;
                 if let Err(e) = self.start_helper().await {
                     error!(
                         "Failed to start helper: {}. Retrying in {}ms...",
