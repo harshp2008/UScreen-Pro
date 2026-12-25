@@ -5,7 +5,7 @@ sidebar:
   label: "132 An independent UI/UX audit of the tablet apps"
 ---
 
-**Date**: 2026-12-25, 07:32 to 08:30 IST
+**Date**: 2026-12-25, 07:32 to 08:20 IST
 **Branch**: `docs/ux-audit-2026-12-24-devices`, from `origin/main` 47014e9
 **Verdict**: 25 findings in UScreen Pro (5 broken), 16 in clipsync (4 broken), 12 in the Gateway app (1 broken). No product code was changed.
 
