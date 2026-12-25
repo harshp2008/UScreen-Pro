@@ -139,9 +139,22 @@ The kernel and `systemd-oomd` killed browser, editor and other processes, and th
 | 11:44:04 | GNOME Shell crashes: "Received an X Window System error", signal 5 |
 | 11:45:42 | the session is over; the laptop is at the login screen |
 
-**Did UScreen take part?** Its screen vanished abruptly and GNOME stalled a second later, so it may have. The laptop was out of memory at the same moment, and `swapoff` came on top, so the logs cannot separate them. Afterwards the guard did what it is for: no screen was put on a compositor that was not answering, and it stopped with no strikes. After the login (checked 11:47) the screen came back by itself: guard `display_up`, no strikes, 396 video frames on the tablet in 5 s, laptop screen still primary.
+**Did UScreen take part?** Its screen vanished abruptly and GNOME stalled a second later, so it may have. The laptop was out of memory at the same moment, and `swapoff` came on top, so the logs cannot separate them. The table is what the logs show happened during the failure. It is not a test result, of the guard or of anything else.
+
+**INVALID** (taken after 11:42, during the failure): the check at 11:47, after the login, which read guard `display_up`, no strikes and 396 video frames on the tablet in 5 s. Whether the tablet screen comes back by itself after such a failure is **not verified**.
 
 **Open question, not changed**: `OOMScoreAdjust=300` makes UScreen go first so that the desktop survives, but that also removes a monitor abruptly at the worst moment. Protecting the helper alone, or the whole service, is a choice with its own risk and needs a test.
+
+### Paused, 11:48 IST
+
+Harsh paused the run: the laptop had run out of memory (11:27, 11:42, 11:44), GNOME Shell had crashed, and the tablet was reported dead. No measurement or test was running. Since then the tablet has not been touched and nothing has been restarted or installed. Nothing resumes until the tablet is reported back.
+
+| Result | Taken | Stands? |
+| :--- | :--- | :--- |
+| Everything in records 128 and 129, and the release checks above | 24 to 25 December, before 05:00 | yes |
+| 342 video frames after the first restart | 11:36:59 | yes |
+| 21 to 22 `adb connect` processes over 200 s | ended 11:40:45 | yes |
+| The check after the login | 11:47 | **INVALID** |
 
 ### Found, not changed
 
