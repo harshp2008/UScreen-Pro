@@ -98,6 +98,18 @@ To withdraw the release: `gh release edit v1.3.0-alpha.1 --draft=true`. To undo 
 
 Also corrected afterwards: `docs/installation.md` said `makepkg -si` fetches `evdi-dkms` from the AUR (it cannot), and linked to `releases/latest`, which skips prereleases.
 
+## After publishing: the laptop ran out of memory (11:27 to 11:31 IST)
+
+The kernel and `systemd-oomd` killed browser, editor and other processes, and this session's terminal. No build or measurement of this run was going on (the last ended before 05:00; `QUIET` was 0), so no figure in records 128 to 130 is affected.
+
+| What | Result |
+| :--- | :--- |
+| Memory watchdog (record 124), 11:27:32 | warned: 632 MB available; biggest `gortex` 2.4 GB, `python` 2.4 GB, `claude` 1.0 GB. No UScreen process among them |
+| UScreen | lost a process to the OOM killer at 11:31:05 (it is set to go first, `OOMScoreAdjust=300`), stopped (`OOMPolicy=stop`) and was started again at 11:31:34 |
+| After the restart, checked 11:36 | same build `8f63253`; guard healthy, no strikes; tablet connected, app in front, no crashes, 342 video frames in 5 s; laptop screen still primary |
+
+**Found then: unanswered Wi-Fi connects pile up.** 21 to 22 `adb connect` processes, about 160 MB together, steady over 200 s, all children of the daemon, all to a tablet address that does not answer. `adb_connect_ok` in `host/src/net/pairing.rs` stops waiting after 5 s but does not set `kill_on_drop`, so each process lives until the network gives up, about 130 s. It did not cause the memory shortage. **Not fixed**: the change is one line (`.kill_on_drop(true)`), and it needs a test on Wi-Fi and a new release.
+
 ## Found, not changed
 
 - The `.rpm` and the Arch package have not been run with a tablet.
@@ -114,7 +126,7 @@ Also corrected afterwards: `docs/installation.md` said `makepkg -si` fetches `ev
 
 **To do**: nothing for this release. Next: the items under "Not verified" and the open bugs.
 
-**Open bugs**: the tablet stays on the software decoder after a fallback; the daemon keeps trying `adb connect` to an unreachable Wi-Fi address; the desktop stalled twice when one daemon replaced another (record 129); after a safety trip and a restart the tablet has no picture until `uscreen reset-guard`.
+**Open bugs**: the tablet stays on the software decoder after a fallback; unanswered `adb connect` processes pile up to about 22 (cause found, above); the desktop stalled twice when one daemon replaced another (record 129); after a safety trip and a restart the tablet has no picture until `uscreen reset-guard`.
 
 ## Sources
 
