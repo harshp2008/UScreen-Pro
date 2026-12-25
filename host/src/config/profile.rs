@@ -173,6 +173,9 @@ pub struct TabletProfile {
     /// Android API level (SDK int, e.g. 36)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_level: Option<u32>,
+    /// Keys this build does not know, written back as they were.
+    #[serde(flatten)]
+    pub extra: toml::Table,
 }
 
 impl TabletProfile {

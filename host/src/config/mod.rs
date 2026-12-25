@@ -255,6 +255,10 @@ pub struct FileConfig {
     /// Protocol/daemon version.
     #[serde(default = "default_version")]
     pub version: String,
+    /// Keys this build does not know (the desktop app's own, or a newer version's), written back
+    /// as they were so that a save never drops them.
+    #[serde(flatten)]
+    pub extra: toml::Table,
 }
 
 impl Default for FileConfig {
@@ -335,6 +339,7 @@ impl Default for FileConfig {
             physical_tablet_device: String::new(),
             physical_tablet_grab: true,
             curve_presets: Vec::new(),
+            extra: toml::Table::new(),
         }
     }
 }
