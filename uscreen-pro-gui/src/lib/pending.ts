@@ -13,7 +13,6 @@ export const APPLY_LABELS: Record<string, string[]> = {
   auto_resolution: ["Auto resolution"],
   width: ["Fixed resolution"],
   height: ["Fixed resolution"],
-  keep_alive: ["Keep-alive display"],
   software_cursor: ["Use Software Mouse Cursor (Slower, more compatible)"],
   pointer_handoff: ["Seamless pointer handoff"],
   max_performance_mode: ["Max performance scheduling"],

@@ -11,6 +11,7 @@ import { Segmented, Select, TextInput } from "../components/ui/controls";
 import { PageHeader, QualityRow, Section, SettingRow, SliderRow, SwitchRow, Tabs } from "../components/ui/layout";
 import { AUTO_OPEN, ENCODERS, INPUT_MODES, FPS, POSITIONS, STREAM_DETAIL, modeLabel, tenBitWorks } from "../lib/options";
 import { ModePanel, ModeSection, TabletPanel } from "../components/PowerSettings";
+import { KeepAliveRows } from "../components/KeepAliveRows";
 import type { AppConfig, CurvePreset, InputMode } from "../lib/types";
 
 /**
@@ -276,12 +277,7 @@ export function GlobalSettings({ config: c, dirty, saveNote = "", autostart, onC
                 </div>
               </SettingRow>
             )}
-            <SwitchRow
-              label="Keep-alive display"
-              tip="Keep the virtual monitor and your window layout when the tablet disconnects."
-              checked={c.keep_alive}
-              onChange={(keep_alive) => onChange({ keep_alive })}
-            />
+            <KeepAliveRows values={c} onChange={onChange} />
             <SwitchRow
               label="Seamless pointer handoff"
               tip="Let the cursor cross from your monitor onto the tablet and back."

@@ -36,6 +36,8 @@ const config: AppConfig = {
   hevc_low_latency_tuning: true,
   software_cursor: false,
   keep_alive: false,
+  keep_alive_minutes: 0,
+  keep_display_in_background: true,
   locked_apps: ["com.android.chrome"],
   allow_legacy_fallback: false,
   auto_enable_wifi_adb: true,

@@ -12,6 +12,8 @@ import { PageHeader, QualityRow, Tabs, Section, SettingRow, SliderRow, SwitchRow
 import { ENCODERS, FPS, POSITIONS, STREAM_DETAIL, TRANSPORTS, labelOf, modeLabel, qualityLabel, tenBitWorks } from "../lib/options";
 import { useGnomeWayland } from "../lib/useGnomeWayland";
 import { ModePanel, ModeSection, TabletPanel, POWER_TIP, type PowerValues } from "../components/PowerSettings";
+import { KeepAliveRows } from "../components/KeepAliveRows";
+import { unplugLabel } from "../lib/keepAlive";
 import type { AppConfig, ConnectedDevice, CurvePreset, TabletProfile } from "../lib/types";
 
 /**
@@ -335,11 +337,31 @@ export function DeviceSettings({
                 />
               </SettingRow>
             )}
-            <SwitchRow
-              label="Keep-alive display"
-              checked={p.keep_alive ?? g.keep_alive}
-              onChange={(keep_alive) => onChange({ keep_alive })}
-              override={ov("keep_alive", g.keep_alive, g.keep_alive ? "On" : "Off")}
+            <KeepAliveRows
+              values={{
+                keep_alive: p.keep_alive ?? g.keep_alive,
+                keep_alive_minutes: p.keep_alive_minutes ?? g.keep_alive_minutes,
+                keep_display_in_background: p.keep_display_in_background ?? g.keep_display_in_background,
+              }}
+              onChange={onChange}
+              overrides={{
+                // One choice, two keys: overriding it sets both, resetting it clears both.
+                unplug: {
+                  enabled: p.keep_alive !== undefined || p.keep_alive_minutes !== undefined,
+                  onChange: (on) =>
+                    onChange(
+                      on
+                        ? { keep_alive: g.keep_alive, keep_alive_minutes: g.keep_alive_minutes }
+                        : { keep_alive: undefined, keep_alive_minutes: undefined },
+                    ),
+                  inherited: `Global: ${unplugLabel(g.keep_alive, g.keep_alive_minutes)}`,
+                },
+                background: ov(
+                  "keep_display_in_background",
+                  g.keep_display_in_background,
+                  g.keep_display_in_background ? "On" : "Off",
+                ),
+              }}
             />
             {/* Hidden while app locking is off, unless this device still has a list of its own to edit. */}
             {(appLock || !!p.locked_apps?.length) && (

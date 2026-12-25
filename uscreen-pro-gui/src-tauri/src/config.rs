@@ -49,6 +49,11 @@ pub struct TabletProfile {
     pub wifi_address: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep_alive: Option<bool>,
+    /// Minutes `keep_alive` lasts, 0 for no limit (record 134).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_alive_minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_display_in_background: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked_apps: Option<Vec<String>>,
     /// Input mode of this device (`display`, `touchpad`, `stylus`); unset inherits the global one.
@@ -161,6 +166,11 @@ pub struct AppConfig {
     #[serde(default)]
     pub software_cursor: bool,
     pub keep_alive: bool,
+    /// Minutes `keep_alive` lasts after an unplug, 0 for no limit (record 134).
+    pub keep_alive_minutes: u32,
+    /// Keep the tablet's screen while its app is in the background (record 134). The struct's
+    /// default (true) fills it in for a config written before it existed.
+    pub keep_display_in_background: bool,
     #[serde(default)]
     pub locked_apps: Vec<String>,
     pub allow_legacy_fallback: bool,
@@ -258,6 +268,8 @@ impl Default for AppConfig {
             hevc_low_latency_tuning: true,
             software_cursor: false,
             keep_alive: false,
+            keep_alive_minutes: 0,
+            keep_display_in_background: true,
             locked_apps: Vec::new(),
             allow_legacy_fallback: false,
             auto_enable_wifi_adb: true,
@@ -686,5 +698,47 @@ mod last_change_wins_tests {
             out.tablets["A"].extra.get("pen_menu"),
             Some(&toml::Value::Boolean(false))
         );
+    }
+}
+
+/// Tests for the keep-alive keys of record 134.
+#[cfg(test)]
+mod keep_alive_tests {
+    use super::*;
+
+    /// A config written before the keys existed reads as before: keep-alive with no limit, and
+    /// the screen kept while the app is in the background.
+    #[test]
+    fn an_old_config_reads_as_before() {
+        let cfg: AppConfig = toml::from_str("keep_alive = true\n").unwrap();
+        assert!(cfg.keep_alive);
+        assert_eq!(cfg.keep_alive_minutes, 0);
+        assert!(cfg.keep_display_in_background);
+    }
+
+    /// The keys survive a save and load, globally and per device; an unset device key is not
+    /// written, so it keeps following the global value.
+    #[test]
+    fn the_keys_round_trip() {
+        let mut cfg = AppConfig {
+            keep_alive: true,
+            keep_alive_minutes: 15,
+            keep_display_in_background: false,
+            ..AppConfig::default()
+        };
+        cfg.tablets.insert(
+            "A".into(),
+            TabletProfile {
+                keep_alive_minutes: Some(0),
+                ..TabletProfile::default()
+            },
+        );
+        let text = toml::to_string(&cfg).unwrap();
+        assert!(!text.contains("[tablets.A]\nkeep_display_in_background"));
+        let back: AppConfig = toml::from_str(&text).unwrap();
+        assert_eq!(back.keep_alive_minutes, 15);
+        assert!(!back.keep_display_in_background);
+        assert_eq!(back.tablets["A"].keep_alive_minutes, Some(0));
+        assert_eq!(back.tablets["A"].keep_display_in_background, None);
     }
 }
