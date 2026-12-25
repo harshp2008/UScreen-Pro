@@ -5,7 +5,7 @@ sidebar:
   label: "133 How far the tablet app is from Material 3 Expressive (co"
 ---
 
-**Date**: 2026-12-25, 12:44 to 13:10 IST
+**Date**: 2026-12-25, 12:44 to 12:51 IST
 **Branch**: `docs/burn-m3-audit` (from `origin/main` 92d447f)
 **Kind**: audit only. No app code changed, nothing built, no device used, no new screenshots.
 **Verdict**: 27 gaps (colour 6, type 5, shape 4, components 7, layout and states 3, motion 2). The theme is already
