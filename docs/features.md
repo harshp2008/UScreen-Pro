@@ -75,7 +75,8 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **Per-device encoder overrides** | Each tablet can use its own encoder, codec, frame rate, bitrate and position | `[tablets.<serial>]` | run |
 | **Latency measurement** | `uscreen doctor --latency` reports stage-by-stage timings and percentiles | `capture/latency.rs`, `cli/doctor/latency.rs` | run |
 | **Software cursor option** | A compatibility mode when the fast cursor path misbehaves | `software_cursor` | run |
-| **Keep-alive display** | Keep the virtual display after the tablet is unplugged | `keep_alive` | run |
+| **Keep-alive display** | After an unplug, remove the tablet's screen, keep it for N minutes, or keep it until the tablet is back (record 134) | `keep_alive`, `keep_alive_minutes` | code and tests; live check pending |
+| **Screen while the app is away** | Keep the tablet's screen while the UScreen app is in the background, or remove it so its windows move to the laptop (record 134) | `keep_display_in_background`, `daemon/presence.rs` | code and tests; live check pending |
 | **Screen placement** | Right, left, above or below your real screens on KDE, X11 and Hyprland. GNOME places the screen itself (Settings > Displays) and the setting is not applied or offered there | `position` | code only (KDE, X11, Hyprland) |
 | **Several tablets** | Up to four, each its own screen, isolated from each other (updating one does not disturb another) | `daemon/session/` | run (two devices) |
 | **Remembered panels** | The panel each tablet reported is stored under its serial, so the right display is built on plug-in | `config/profile.rs` | inherited |
