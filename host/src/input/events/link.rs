@@ -31,17 +31,8 @@ pub(super) fn handle_resolution(
         width, height, width_mm, height_mm, version, preferred_transport
     );
     if let Some(ref pref) = preferred_transport {
-        let mut cfg = crate::config::FileConfig::load();
-        let mut changed = false;
-        for p in cfg.tablets.values_mut() {
-            if p.preferred_transport.as_deref() != Some(pref) {
-                p.preferred_transport = Some(pref.clone());
-                changed = true;
-            }
-        }
-        if changed {
-            let _ = cfg.save();
-        }
+        let keys = options::slot_keys(instance);
+        save(|cfg| tablet::report_transport(cfg, &keys, pref));
     }
     let Some(tx) = settings_tx else { return };
     if !FileConfig::load().auto_resolution {
@@ -153,18 +144,9 @@ pub(super) fn handle_ping(ping_notify: &Arc<tokio::sync::Notify>) {
     ping_notify.notify_waiters();
 }
 
-/// The app switched its preferred transport (auto, usb, wifi); remember it for every profile.
-pub(super) fn handle_preferred_transport(transport: &str) {
+/// The app switched its preferred transport (auto, usb, wifi): remember it for that device.
+pub(super) fn handle_preferred_transport(instance: u32, transport: &str) {
     info!("Client reported preferred transport switch: {}", transport);
-    let mut cfg = crate::config::FileConfig::load();
-    let mut changed = false;
-    for p in cfg.tablets.values_mut() {
-        if p.preferred_transport.as_deref() != Some(transport) {
-            p.preferred_transport = Some(transport.to_string());
-            changed = true;
-        }
-    }
-    if changed {
-        let _ = cfg.save();
-    }
+    let keys = options::slot_keys(instance);
+    save(|cfg| tablet::choose_transport(cfg, &keys, transport));
 }

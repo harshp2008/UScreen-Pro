@@ -13,7 +13,7 @@ use std::os::fd::AsRawFd;
 use std::path::Path;
 
 /// Hold the lock the daemon and the desktop app share for changing `config`. Released when the
-/// returned file is dropped. Do not call `save` or `update` while holding it.
+/// returned file is dropped. Do not call `update` while holding it.
 fn lock(config: &Path) -> Result<std::fs::File> {
     if let Some(parent) = config.parent() {
         std::fs::create_dir_all(parent)?;
@@ -52,14 +52,6 @@ impl FileConfig {
         };
         cfg.sanitize();
         cfg
-    }
-
-    /// Write this config over the file. Use it only where `self` was just loaded; to change a
-    /// setting use [`Self::update`].
-    pub fn save(&self) -> Result<()> {
-        let path = config_path();
-        let _lock = lock(&path)?;
-        self.write_to(&path)
     }
 
     /// Change the config as it is on disk now: `change` edits it and returns whether there is

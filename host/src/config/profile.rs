@@ -164,9 +164,14 @@ pub struct TabletProfile {
     /// Dynamically discovered secure TLS connect port for Android 11+
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secure_port: Option<u16>,
-    /// Preferred transport ("auto", "usb", "wifi") requested by the user or APK
+    /// Preferred transport ("auto", "usb", "wifi"): the newer of what was picked on the computer
+    /// and on the device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preferred_transport: Option<String>,
+    /// The device's own transport setting as it last reported it, to tell a change made there
+    /// from the same report repeated (see `config::tablet`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tablet_transport: Option<String>,
     /// `Some(false)` when wireless setup was skipped in the GUI wizard; `None` counts as configured.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wireless_configured: Option<bool>,

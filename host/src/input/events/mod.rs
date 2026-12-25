@@ -104,7 +104,7 @@ pub(super) fn handle_event(
         InputEvent::Ping => link::handle_ping(ping_notify),
         InputEvent::DecoderEvent { event, detail } => log_decoder_event(&event, &detail),
         InputEvent::PreferredTransport { transport } => {
-            link::handle_preferred_transport(&transport)
+            link::handle_preferred_transport(instance, &transport)
         }
     }
 }

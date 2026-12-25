@@ -121,9 +121,113 @@ pub fn remember_push(
     changed
 }
 
+/// Whether `transport` is one of the link preferences the app has.
+fn is_transport(transport: &str) -> bool {
+    matches!(transport, "auto" | "usb" | "wifi")
+}
+
+/// The transport (`auto`, `usb`, `wifi`) in the report a device sends on every connect. It is the
+/// device's own setting, not a new choice, so it replaces the device's preference only when it
+/// differs from what the device said last time (the user changed it there, perhaps while not
+/// connected). The first report counts as a choice only if it is not the default, `auto`.
+pub fn report_transport(cfg: &mut FileConfig, keys: &[String], transport: &str) -> bool {
+    if !is_transport(transport) {
+        return false;
+    }
+    let Some(p) = profile_mut(cfg, keys) else {
+        return false;
+    };
+    let seen = p.tablet_transport.replace(transport.to_string());
+    match seen.as_deref() {
+        Some(seen) if seen == transport => false,
+        None if transport == "auto" => true,
+        _ => {
+            p.preferred_transport = Some(transport.to_string());
+            true
+        }
+    }
+}
+
+/// The transport just picked on the device: it is now that device's preference.
+pub fn choose_transport(cfg: &mut FileConfig, keys: &[String], transport: &str) -> bool {
+    if !is_transport(transport) {
+        return false;
+    }
+    let Some(p) = profile_mut(cfg, keys) else {
+        return false;
+    };
+    let new = Some(transport.to_string());
+    let changed = p.preferred_transport != new || p.tablet_transport != new;
+    p.preferred_transport = new.clone();
+    p.tablet_transport = new;
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Record 112: USB picked on the computer must survive the tablet's next connect, whose
+    /// report still carries the tablet's own default, `auto`.
+    #[test]
+    fn the_computers_choice_survives_the_tablets_report() {
+        let mut cfg = config();
+        cfg.tablets.get_mut("HW").unwrap().preferred_transport = Some("usb".into());
+        report_transport(&mut cfg, &keys(), "auto");
+        report_transport(&mut cfg, &keys(), "auto");
+        assert_eq!(
+            cfg.tablets["HW"].preferred_transport.as_deref(),
+            Some("usb")
+        );
+        assert_eq!(cfg.tablets["OTHER"].preferred_transport, None);
+    }
+
+    /// A setting changed on the tablet, even while it was not connected, arrives with the next
+    /// report and wins, being the newer choice; the same report again does not.
+    #[test]
+    fn a_change_made_on_the_tablet_is_taken_once() {
+        let mut cfg = config();
+        let pref = |c: &FileConfig| c.tablets["HW"].preferred_transport.clone();
+        report_transport(&mut cfg, &keys(), "auto");
+        assert_eq!(pref(&cfg), None, "a default is not a choice");
+        assert!(report_transport(&mut cfg, &keys(), "wifi"));
+        assert_eq!(pref(&cfg).as_deref(), Some("wifi"));
+        // Then USB is picked on the computer.
+        cfg.tablets.get_mut("HW").unwrap().preferred_transport = Some("usb".into());
+        assert!(!report_transport(&mut cfg, &keys(), "wifi"));
+        assert_eq!(pref(&cfg).as_deref(), Some("usb"));
+        // And back to auto on the tablet: a change there, so it wins.
+        report_transport(&mut cfg, &keys(), "auto");
+        assert_eq!(pref(&cfg).as_deref(), Some("auto"));
+    }
+
+    /// A tap on the tablet applies at once to that tablet only, and rubbish is ignored.
+    #[test]
+    fn a_choice_on_the_tablet_applies_to_that_tablet() {
+        let mut cfg = config();
+        assert!(choose_transport(&mut cfg, &keys(), "usb"));
+        assert_eq!(
+            cfg.tablets["HW"].preferred_transport.as_deref(),
+            Some("usb")
+        );
+        assert_eq!(cfg.tablets["OTHER"].preferred_transport, None);
+        assert!(!choose_transport(&mut cfg, &keys(), "usb"));
+        assert!(!choose_transport(&mut cfg, &keys(), "carrier pigeon"));
+        assert!(!report_transport(&mut cfg, &keys(), ""));
+        // The next report repeats the choice and changes nothing.
+        assert!(!report_transport(&mut cfg, &keys(), "usb"));
+    }
+
+    /// The first report of a tablet that was already set to something else is a choice.
+    #[test]
+    fn a_first_report_that_is_not_the_default_is_taken() {
+        let mut cfg = config();
+        report_transport(&mut cfg, &keys(), "usb");
+        assert_eq!(
+            cfg.tablets["HW"].preferred_transport.as_deref(),
+            Some("usb")
+        );
+    }
 
     /// A tablet with a profile under its hardware serial that pins nothing but the frame rate, and
     /// a second tablet.

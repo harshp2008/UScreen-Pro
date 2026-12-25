@@ -546,6 +546,19 @@ pub async fn save_config(app: tauri::AppHandle, config: AppConfig) -> Result<(),
     Ok(())
 }
 
+/// Keys only the daemon writes: the window's copy of them may be old, so the file's stay.
+fn keep_daemon_keys(on_disk: &TabletProfile, edited: &mut TabletProfile) {
+    edited.max_refresh_hz = on_disk.max_refresh_hz;
+    edited.secure_port = on_disk.secure_port;
+    edited.api_level = on_disk.api_level;
+    for key in ["tablet_transport", "legacy_warning_shown"] {
+        match on_disk.extra.get(key) {
+            Some(value) => edited.extra.insert(key.into(), value.clone()),
+            None => edited.extra.remove(key),
+        };
+    }
+}
+
 /// Tauri command: persist one device's profile and restart only that device's pipeline if its stream arguments changed.
 #[tauri::command]
 pub async fn save_device_profile(
@@ -555,6 +568,10 @@ pub async fn save_device_profile(
 ) -> Result<(), String> {
     let guard = lock()?;
     let mut cfg = load().await;
+    let mut profile = profile;
+    if let Some(on_disk) = cfg.tablets.get(&serial) {
+        keep_daemon_keys(on_disk, &mut profile);
+    }
     let changed = profile_args_differ(cfg.tablets.get(&serial), &profile);
     cfg.tablets.insert(serial.clone(), profile);
     store(&cfg).await?;
@@ -608,6 +625,30 @@ mod last_change_wins_tests {
         );
         assert_eq!(p.fps, Some(60), "untouched pins stay");
         assert_eq!(p.label, "Tab", "device identity is never cleared");
+    }
+
+    /// Applying a device page writes the user's choices but not the window's old copy of what
+    /// the daemon records.
+    #[test]
+    fn applying_a_device_page_keeps_what_the_daemon_recorded() {
+        let on_disk = profile(|p| {
+            p.max_refresh_hz = Some(90);
+            p.extra.insert(
+                "tablet_transport".into(),
+                toml::Value::String("auto".into()),
+            );
+        });
+        let mut edited = profile(|p| {
+            p.preferred_transport = Some("usb".into());
+            p.extra.insert(
+                "tablet_transport".into(),
+                toml::Value::String("wifi".into()),
+            );
+        });
+        keep_daemon_keys(&on_disk, &mut edited);
+        assert_eq!(edited.preferred_transport.as_deref(), Some("usb"));
+        assert_eq!(edited.max_refresh_hz, Some(90));
+        assert_eq!(edited.extra, on_disk.extra);
     }
 
     /// A file with a typo is left as it is instead of being replaced by defaults, and a good one
