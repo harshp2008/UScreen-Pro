@@ -139,7 +139,7 @@ The kernel and `systemd-oomd` killed browser, editor and other processes, and th
 | 11:44:04 | GNOME Shell crashes: "Received an X Window System error", signal 5 |
 | 11:45:42 | the session is over; the laptop is at the login screen |
 
-**Did UScreen take part?** Its screen vanished abruptly and GNOME stalled a second later, so it may have. The laptop was out of memory at the same moment, and `swapoff` came on top, so the logs cannot separate them. Afterwards the guard did what it is for: no screen was put on a compositor that was not answering, and it stopped with no strikes. The service is enabled and should start with the next login (not verified).
+**Did UScreen take part?** Its screen vanished abruptly and GNOME stalled a second later, so it may have. The laptop was out of memory at the same moment, and `swapoff` came on top, so the logs cannot separate them. Afterwards the guard did what it is for: no screen was put on a compositor that was not answering, and it stopped with no strikes. After the login (checked 11:47) the screen came back by itself: guard `display_up`, no strikes, 396 video frames on the tablet in 5 s, laptop screen still primary.
 
 **Open question, not changed**: `OOMScoreAdjust=300` makes UScreen go first so that the desktop survives, but that also removes a monitor abruptly at the worst moment. Protecting the helper alone, or the whole service, is a choice with its own risk and needs a test.
 
