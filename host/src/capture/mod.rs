@@ -124,7 +124,6 @@ pub struct EncoderSettings {
     /// Integer downscale for the stream; see `config::FileConfig::stream_scale`.
     pub stream_scale: u32,
     pub ten_bit: bool,
-    pub keep_alive: bool,
     /// Bumped by an explicit session restart. Any change makes the capture loop kill and
     /// respawn both ffmpeg and evdi_helper, even when no other setting differs.
     pub restart_nonce: u64,
@@ -161,8 +160,6 @@ pub struct CaptureConfig {
     pub card: Option<u32>,
     /// When true and power profile is "performance", forces 60 FPS keepalive stream.
     pub max_performance_mode: bool,
-    /// Keep virtual display active when tablet disconnects, throttled to 1 FPS.
-    pub keep_alive: bool,
 }
 
 impl Default for CaptureConfig {
@@ -185,7 +182,6 @@ impl Default for CaptureConfig {
             instance: 0,
             card: None,
             max_performance_mode: false,
-            keep_alive: false,
         }
     }
 }

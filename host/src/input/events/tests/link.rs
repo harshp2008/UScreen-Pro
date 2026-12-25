@@ -53,3 +53,19 @@ fn a_tablet_decoder_report_parses_with_or_without_detail() {
     }
     assert!(serde_json::from_str::<InputEvent>(r#"{"type":"decoder_evnt","event":"x"}"#).is_err());
 }
+
+/// The app's visibility message (record 134) parses in both directions; it decides whether the
+/// display stays while the app is in the background.
+#[test]
+fn the_app_visibility_message_parses() {
+    for (text, want) in [
+        (r#"{"type":"app_visibility","visible":false}"#, false),
+        (r#"{"type":"app_visibility","visible":true}"#, true),
+    ] {
+        match serde_json::from_str::<InputEvent>(text).unwrap() {
+            InputEvent::AppVisibility { visible } => assert_eq!(visible, want),
+            other => panic!("parsed as {other:?}"),
+        }
+    }
+    assert!(serde_json::from_str::<InputEvent>(r#"{"type":"app_visibility"}"#).is_err());
+}

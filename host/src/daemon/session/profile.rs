@@ -117,7 +117,6 @@ pub(super) async fn apply_profile_keys(
         .cloned()
         .unwrap_or(cfg.encoder.clone());
     s.ten_bit = p.ten_bit.unwrap_or(cfg.ten_bit);
-    s.keep_alive = p.keep_alive.unwrap_or(cfg.keep_alive);
     if force {
         s.restart_nonce = before.restart_nonce.wrapping_add(1);
     }

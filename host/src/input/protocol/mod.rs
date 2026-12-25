@@ -120,6 +120,10 @@ pub enum InputEvent {
     /// Foreground hello/reconnect ping from the device app onStart/onResume.
     #[serde(rename = "ping")]
     Ping,
+    /// The app came onto the tablet's screen or left it (record 134). Sent on start and stop,
+    /// and after every connect; decides whether the display stays while the app is away.
+    #[serde(rename = "app_visibility")]
+    AppVisibility { visible: bool },
     /// Something happened to the tablet's video decoder (record 114): built, released, reset,
     /// stalled, moved to or from the software decoder, or a periodic summary. Logged as it
     /// arrives, so the laptop's journal holds the tablet's side of a lag as well.

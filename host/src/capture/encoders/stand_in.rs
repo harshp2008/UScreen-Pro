@@ -82,7 +82,12 @@ impl State {
 
     /// The outcome of testing `configured` again: back to it when it worked (the stand-in is
     /// dropped), otherwise the stand-in stays and the clock restarts. Returns the encoder to use.
-    pub fn after_recheck(&mut self, configured: &str, result: Result<(), String>, now: Instant) -> String {
+    pub fn after_recheck(
+        &mut self,
+        configured: &str,
+        result: Result<(), String>,
+        now: Instant,
+    ) -> String {
         match (&mut self.current, result) {
             (Some(s), Ok(())) if s.configured == configured => {
                 self.current = None;
@@ -143,7 +148,10 @@ pub async fn for_new_pipeline(configured: &str) -> String {
             } else {
                 tracing::info!(
                     "Encoder {} still fails ({}); keeping {} for now (the config still says {})",
-                    configured, reason, chosen, configured
+                    configured,
+                    reason,
+                    chosen,
+                    configured
                 );
             }
             chosen
@@ -205,7 +213,10 @@ mod tests {
         let mut s = State::default();
         s.note("h264_vaapi", "libx264", "No VA display found", now);
         let later = now + RECHECK_AFTER;
-        assert_eq!(s.after_recheck("h264_vaapi", Err("still broken".into()), later), "libx264");
+        assert_eq!(
+            s.after_recheck("h264_vaapi", Err("still broken".into()), later),
+            "libx264"
+        );
         let cur = s.current().unwrap();
         assert_eq!(cur.reason, "still broken");
         assert_eq!(cur.failed_at, later);

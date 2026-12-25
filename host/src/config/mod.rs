@@ -134,8 +134,16 @@ pub struct FileConfig {
     pub max_performance_mode: bool,
     /// When enabled, applies aggressive low-latency tuning flags to HEVC VAAPI encoder.
     pub hevc_low_latency_tuning: bool,
-    /// Keep virtual display active when tablet disconnects (throttled to 1 FPS).
+    /// Keep the virtual display after the tablet is unplugged (throttled to 1 FPS), for
+    /// `keep_alive_minutes` (record 134).
     pub keep_alive: bool,
+    /// How long `keep_alive` keeps the display after an unplug, in minutes; 0 keeps it until the
+    /// tablet comes back. Ignored while `keep_alive` is off.
+    pub keep_alive_minutes: u32,
+    /// Keep the virtual display while the tablet is attached but the UScreen app is not on its
+    /// screen (another app, home screen, lock screen). Off removes it as soon as the app leaves,
+    /// so its windows move to the laptop (record 134).
+    pub keep_display_in_background: bool,
     /// Compatibility mode for the mouse cursor on the virtual screen: plain
     /// libevdi compositing without the X11 boundary-nudge helper (slower, but it
     /// depends on nothing compositor-specific). Off = the fast path.
@@ -298,6 +306,8 @@ impl Default for FileConfig {
             max_performance_mode: false,
             hevc_low_latency_tuning: true,
             keep_alive: false,
+            keep_alive_minutes: 0,
+            keep_display_in_background: true,
             software_cursor: false,
             locked_apps: Vec::new(),
             allow_legacy_fallback: false,

@@ -418,6 +418,9 @@ pub(super) async fn handle_connection(
     }
 
     let conn_id = register_connection(config.instance);
+    // The app's link is open until this function returns (record 134: a closed app counts as not
+    // showing the display).
+    let _link = crate::daemon::presence::LinkGuard::open(config.instance, conn_id);
 
     let resp = InputResponse {
         status: "connected".to_string(),

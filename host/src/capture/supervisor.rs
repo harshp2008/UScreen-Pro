@@ -12,14 +12,16 @@ impl CaptureManager {
     /// Run the pipeline until shutdown: start the helper and encoder, forward encoded access units to `tx`, and restart whichever child dies.
     ///
     /// `settings_rx` carries live encoder changes from the tablet, `display_rx` is the
-    /// on/off switch (false = tear the virtual display down), and `shutdown_rx` ends
-    /// the loop. Restarts back off exponentially because a crash-looping helper
+    /// on/off switch (false = no one sees the virtual display), `hold_rx` says whether to keep
+    /// the monitor anyway, throttled (keep-alive after an unplug, `daemon::presence`), and
+    /// `shutdown_rx` ends the loop. Restarts back off exponentially because a crash-looping helper
     /// generates display hotplug storms that can wedge the compositor.
     pub async fn stream_frames(
         &mut self,
         tx: broadcast::Sender<VideoPacket>,
         mut settings_rx: watch::Receiver<EncoderSettings>,
         mut display_rx: watch::Receiver<bool>,
+        mut hold_rx: watch::Receiver<bool>,
         mut shutdown_rx: watch::Receiver<bool>,
     ) -> Result<()> {
         // Exponential backoff: a crash-looping helper floods KWin with
@@ -29,9 +31,6 @@ impl CaptureManager {
         let mut pipeline_started_at = Instant::now();
         let mut mode_rx = self.mode_rx.clone();
         let mut stream_rx = self.stream_rx.clone();
-        // Touchpad and Stylus mode switch the whole pipeline off for this tablet, keep_alive included:
-        // a throttled 1 fps stream would still run ffmpeg and the capture loop.
-        let touchpad_rx = crate::config::options::options_rx(self.config.instance);
         // Frame size the running encoder was configured for, so a later mode
         // change can be detected as a mismatch rather than silently skewing.
         let mut encoder_mode: Option<(u32, u32)> = None;
@@ -45,7 +44,7 @@ impl CaptureManager {
         let mut gate = crate::daemon::guard::Guard::new();
         let (active_tx, active_rx) = watch::channel(false);
         let (mut trip_rx, mut ok_rx) = crate::daemon::guard::spawn_watchdog(active_rx);
-        // keep_alive only means "keep the monitor after the tablet leaves". It
+        // Holding only means "keep the monitor after the tablet leaves". It
         // must never create one at login with nobody attached (issue #12): that
         // consumer-less monitor is what the desktop then has to lay windows,
         // docks and the pointer out on while it is still starting up.
@@ -112,8 +111,6 @@ impl CaptureManager {
                 self.config.height_mm = s.height_mm;
                 self.config.stream_scale = s.stream_scale;
                 self.config.ten_bit = s.ten_bit;
-                self.config.keep_alive =
-                    s.keep_alive && touchpad_rx.borrow().input_mode.streams_video();
             }
 
             // No tablet being used as a screen: no helper, and so no EVDI
@@ -125,8 +122,9 @@ impl CaptureManager {
             // black and no tablet in sight (#12). Starting the helper only
             // while a tablet is attached makes the virtual monitor appear and
             // disappear exactly like a cable being plugged in and out.
-            // If keep_alive is set, the helper and display are preserved.
-            if !*display_rx.borrow() && !(self.config.keep_alive && tablet_seen) {
+            // While the display is held (keep-alive after an unplug), the helper and display are
+            // preserved.
+            if !*display_rx.borrow() && !(*hold_rx.borrow() && tablet_seen) {
                 info!("No tablet is a screen — disconnecting the virtual display");
                 if let Some(mut e) = self.encoder_child.take() {
                     Self::terminate(&mut e, "ffmpeg").await;
@@ -139,6 +137,7 @@ impl CaptureManager {
                 encoder_mode = None;
                 tokio::select! {
                     _ = display_rx.changed() => {}
+                    _ = hold_rx.changed() => {}
                     _ = settings_rx.changed() => {}
                     _ = shutdown_rx.changed() => {
                         gate.display_down();
@@ -469,8 +468,8 @@ impl CaptureManager {
                             info!("Restored target capture FPS and triggered full keyframe refresh (client active)");
                             resume_same_encoder = true;
                         } else {
-                            if self.config.keep_alive && touchpad_rx.borrow().input_mode.streams_video() {
-                                info!("Tablet disconnected but keep_alive is enabled — maintaining virtual display and throttling capture to 1 FPS");
+                            if *hold_rx.borrow() {
+                                info!("Tablet disconnected but keep-alive holds the display — maintaining virtual display and throttling capture to 1 FPS");
                                 if !is_throttled {
                                     is_throttled = true;
                                     if let Some(pid) = self.helper_child.as_ref().and_then(|c| c.id()) {
@@ -489,6 +488,17 @@ impl CaptureManager {
                                 Self::disable_evdi_display(card).await;
                                 display_dropped = true;
                             }
+                        }
+                    }
+                    _ = hold_rx.changed(), if !*display_rx.borrow() => {
+                        // The keep-alive time is up, or the setting changed, while the display
+                        // was held: remove it like an unplug without keep-alive.
+                        if *hold_rx.borrow() {
+                            resume_same_encoder = true;
+                        } else {
+                            info!("Keep-alive no longer holds the display — disabling the virtual display");
+                            Self::disable_evdi_display(card).await;
+                            display_dropped = true;
                         }
                     }
                     _ = shutdown_rx.changed() => {

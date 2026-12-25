@@ -33,6 +33,7 @@ pub(super) fn set_override(p: &mut TabletProfile, key: &str, v: &Value) -> Resul
         "touch_on_lock_screen" => set(&mut p.touch_on_lock_screen, b?),
         "keep_display_alive_when_locked" => set(&mut p.keep_display_alive_when_locked, b?),
         "keep_connected_in_background" => set(&mut p.keep_connected_in_background, b?),
+        "keep_display_in_background" => set(&mut p.keep_display_in_background, b?),
         "blank_pen_only" => set(&mut p.blank_pen_only, b?),
         "orientation" => set(&mut p.orientation, s?),
         "theme_mode" => set(&mut p.theme_mode, s?),

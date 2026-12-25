@@ -44,9 +44,6 @@ pub fn spawn_extra_session(
         if let Some(ten_bit) = p.ten_bit {
             cfg.ten_bit = ten_bit;
         }
-        if let Some(keep_alive) = p.keep_alive {
-            cfg.keep_alive = keep_alive;
-        }
         if let Some(ref pos) = p.position {
             cfg.position = Position::parse_or_default(pos);
         }
@@ -90,7 +87,6 @@ pub fn spawn_extra_session(
         height_mm: cfg.height_mm,
         stream_scale: cfg.stream_scale,
         ten_bit: cfg.ten_bit,
-        keep_alive: cfg.keep_alive,
         restart_nonce: 0,
     });
     let settings_tx_keep = settings_tx.clone();
@@ -125,27 +121,14 @@ pub fn spawn_extra_session(
         t.ping_notify.clone(),
     );
 
-    let (tablet_tx, mut tablet_rx) = watch::channel(false);
+    let (tablet_tx, tablet_rx) = watch::channel(false);
     let (gate_tx, gate_rx) = watch::channel(false);
+    let (hold_tx, hold_rx) = watch::channel(false);
     crate::daemon::main_screen::watch_slot(instance, gate_tx.subscribe());
     let (stop_tx, stop_rx) = watch::channel(false);
-    let mut touchpad_rx = crate::config::options::options_rx(instance);
-    let mut tasks = Vec::new();
-    tasks.push(tokio::spawn(async move {
-        let mut last = false;
-        loop {
-            let streams = touchpad_rx.borrow().input_mode.streams_video();
-            let active = *tablet_rx.borrow() && streams;
-            if active != last {
-                last = active;
-                let _ = gate_tx.send(active);
-            }
-            tokio::select! {
-                r = tablet_rx.changed() => if r.is_err() { break },
-                r = touchpad_rx.changed() => if r.is_err() { break },
-            }
-        }
-    }));
+    let mut tasks = vec![crate::daemon::presence::spawn_gate(
+        instance, tablet_rx, gate_tx, hold_tx,
+    )];
     let (video_tx, _) = broadcast::channel(8);
     let video_rx = video_tx.subscribe();
 
@@ -161,7 +144,7 @@ pub fn spawn_extra_session(
     }));
     tasks.push(tokio::spawn(async move {
         if let Err(e) = cap
-            .stream_frames(video_tx, settings_rx, gate_rx, cap_stop_rx)
+            .stream_frames(video_tx, settings_rx, gate_rx, hold_rx, cap_stop_rx)
             .await
         {
             error!("Capture manager {} failed: {}", instance, e);
