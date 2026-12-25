@@ -118,16 +118,19 @@ fn encoders_here(software: bool) -> Vec<(String, bool)> {
 }
 
 fn set_profile(serial: &str, c: &Candidate) -> Result<()> {
-    let mut cfg = FileConfig::load();
-    let p = cfg
-        .tablets
-        .get_mut(serial)
-        .context("profile vanished from config.toml")?;
-    p.encoder = Some(c.encoder.clone());
-    p.ten_bit = Some(c.ten_bit);
-    p.quality = Some(c.quality);
-    p.bitrate = Some(c.bitrate);
-    cfg.save()
+    let written = FileConfig::update(|cfg| {
+        let Some(p) = cfg.tablets.get_mut(serial) else {
+            return false;
+        };
+        p.encoder = Some(c.encoder.clone());
+        p.ten_bit = Some(c.ten_bit);
+        p.quality = Some(c.quality);
+        p.bitrate = Some(c.bitrate);
+        true
+    })?;
+    written
+        .then_some(())
+        .context("profile vanished from config.toml")
 }
 
 async fn measure(serial: &str, c: &Candidate, secs: u64) -> Result<Measured> {
@@ -266,13 +269,17 @@ pub async fn run(
     tokio::time::sleep(Duration::from_secs(2)).await;
 
     let restore = |m: &str| {
-        let mut cfg = FileConfig::load();
-        if let Some(p) = cfg.tablets.get_mut(&serial) {
+        if let Err(e) = FileConfig::update(|cfg| {
+            let Some(p) = cfg.tablets.get_mut(&serial) else {
+                return false;
+            };
             p.encoder = original.encoder.clone();
             p.ten_bit = original.ten_bit;
             p.quality = original.quality;
             p.bitrate = original.bitrate;
-            let _ = cfg.save();
+            true
+        }) {
+            eprintln!("Could not restore the previous settings: {e}");
         }
         println!("{}", m);
     };

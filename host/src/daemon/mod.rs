@@ -75,7 +75,8 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
             .ok()
             .and_then(|t| toml::from_str(&t).ok());
         if raw.is_some_and(|r| r != file_cfg) {
-            match file_cfg.save() {
+            // `update` loads, clamps and writes what is on disk now.
+            match config::FileConfig::update(|_| true) {
                 Ok(_) => info!(
                     "Rewrote out-of-range settings in {:?}",
                     config::config_path()
@@ -90,10 +91,17 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
         None => match encoders::resolve(&file_cfg.encoder).await {
             Some(e) => {
                 if e != file_cfg.encoder {
-                    let mut fixed = file_cfg.clone();
-                    fixed.encoder = e.clone();
-                    match fixed.save() {
-                        Ok(_) => info!("Saved encoder = {} to the config", e),
+                    // Probing took a while: replace only the value that was probed.
+                    let saved = config::FileConfig::update(|c| {
+                        let probed = c.encoder == file_cfg.encoder;
+                        if probed {
+                            c.encoder = e.clone();
+                        }
+                        probed
+                    });
+                    match saved {
+                        Ok(true) => info!("Saved encoder = {} to the config", e),
+                        Ok(false) => {}
                         Err(err) => warn!("Could not save the encoder choice: {}", err),
                     }
                 }
@@ -431,71 +439,22 @@ pub(crate) async fn run_daemon(cli: Cli) -> Result<()> {
     let serial_rx_mode = serial_rx.clone();
     let mode_save_handle = tokio::spawn(async move {
         while let Some(req) = mode_request_rx.recv().await {
-            let mut cfg = config::FileConfig::load();
-            let connected = serial_rx_mode.borrow().clone();
-            let who = connected.clone().unwrap_or_else(|| "?".into());
-            let changed = match req {
-                tray::TrayRequest::LaptopMain => {
-                    crate::desktop::gnome::primary::reset(
-                        crate::desktop::gnome::primary::Leaving::All,
-                        true,
-                    )
-                    .await;
-                    false
-                }
-                tray::TrayRequest::Mode(want) => {
-                    let own = connected
-                        .as_ref()
-                        .and_then(|s| cfg.tablets.get_mut(s))
-                        .filter(|p| p.input_mode.is_some());
-                    match own {
-                        Some(p) if p.input_mode == Some(want) => false,
-                        Some(p) => {
-                            info!(
-                                "Tray: tablet {} switched to {:?} (its own saved mode)",
-                                who, want
-                            );
-                            p.input_mode = Some(want);
-                            true
-                        }
-                        None => {
-                            let c = cfg.set_global_mode(want);
-                            if c {
-                                info!("Tray: default mode set to {:?}", want);
-                            }
-                            c
-                        }
-                    }
-                }
-                tray::TrayRequest::PenStyle(style) => {
-                    let style = config::clean_stylus_style(&style);
-                    let own = connected
-                        .as_ref()
-                        .and_then(|s| cfg.tablets.get_mut(s))
-                        .filter(|p| p.stylus_style.is_some());
-                    match own {
-                        Some(p) if p.stylus_style.as_deref() == Some(style.as_str()) => false,
-                        Some(p) => {
-                            info!(
-                                "Tray: tablet {} pen style set to {} (its own saved style)",
-                                who, style
-                            );
-                            p.stylus_style = Some(style);
-                            true
-                        }
-                        None if cfg.stylus_style == style => false,
-                        None => {
-                            info!("Tray: default pen style set to {}", style);
-                            cfg.stylus_style = style;
-                            true
-                        }
-                    }
-                }
-            };
-            if !changed {
+            if matches!(req, tray::TrayRequest::LaptopMain) {
+                crate::desktop::gnome::primary::reset(
+                    crate::desktop::gnome::primary::Leaving::All,
+                    true,
+                )
+                .await;
                 continue;
             }
-            if let Err(e) = cfg.save() {
+            // The profile keys of the tablet in slot 0, while one is connected.
+            let keys = if serial_rx_mode.borrow().is_some() {
+                options::slot_keys(0)
+            } else {
+                Vec::new()
+            };
+            if let Err(e) = config::FileConfig::update(|cfg| tray::apply_request(cfg, &keys, &req))
+            {
                 warn!("Failed to persist mode: {}", e);
             }
         }

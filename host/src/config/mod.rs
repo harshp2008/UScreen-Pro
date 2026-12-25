@@ -9,6 +9,8 @@
 //! * `curves` - the dim/undim easing curves: named presets and cubic-bezier parsing
 //! * `modes` - the input mode (display / touchpad / stylus) and the tablet's position next to the screen
 //! * `profile` - `TabletProfile`: the per-device section of config.toml and its helpers
+//! * `store` - reading and writing the file: locked, atomic, never over an unparsable one
+//! * `changes` - the log line saying which settings a write changed
 //! * `clean` - normalisers for free-text config values and the serde default helpers
 //! * `sanitize` - `FileConfig::sanitize`: clamps and migrates a loaded config
 
@@ -19,6 +21,9 @@ mod limits;
 mod modes;
 mod profile;
 mod sanitize;
+mod store;
+#[cfg(test)]
+pub use changes::describe as describe_changes;
 pub use clean::*;
 pub use curves::*;
 pub use limits::*;
@@ -28,7 +33,6 @@ pub use profile::*;
 pub mod handler;
 pub mod options;
 
-use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -351,24 +355,6 @@ pub fn config_path() -> PathBuf {
 }
 
 impl FileConfig {
-    /// Read and sanitise the config file.
-    ///
-    /// A missing or unparsable file yields defaults, and out-of-range values are
-    /// clamped (with a warning) so a bad number pushed once cannot poison every
-    /// later run.
-    pub fn load() -> Self {
-        let path = config_path();
-        let mut cfg = match std::fs::read_to_string(&path) {
-            Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
-                tracing::warn!("Invalid config at {:?}: {} — using defaults", path, e);
-                Self::default()
-            }),
-            Err(_) => Self::default(),
-        };
-        cfg.sanitize();
-        cfg
-    }
-
     /// Make `mode` the global default input mode. Returns whether that changed anything.
     /// (Exp 107 round 6: the tray now offers all three modes as radio items, so the old
     /// Stylus-only toggle, `set_global_stylus`, which had to protect a Touchpad default, is gone.)
@@ -377,6 +363,7 @@ impl FileConfig {
             return false;
         }
         self.input_mode = Some(mode);
+        self.pen_only = mode == InputMode::Stylus;
         true
     }
 
@@ -386,28 +373,6 @@ impl FileConfig {
         self.auto_pair_new_devices
             || self.tablets.contains_key(hw_id)
             || self.tablets.contains_key(serial)
-    }
-
-    /// Write the config back as pretty TOML, logging which lines changed so settings that drift unexpectedly can be traced.
-    pub fn save(&self) -> Result<()> {
-        let path = config_path();
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let text = toml::to_string_pretty(self).context("serialize config")?;
-        // Say exactly which settings change. Settings that drift with nobody
-        // touching them are impossible to chase down otherwise.
-        if let Ok(old) = std::fs::read_to_string(&path) {
-            let changed = changes::describe(&old, &text);
-            if !changed.is_empty() {
-                tracing::info!("Config written: {}", changed.join(", "));
-            }
-        }
-        // Write-then-rename: a reader must never see a half-written file.
-        let tmp = path.with_extension("toml.tmp");
-        std::fs::write(&tmp, text).context("write config file")?;
-        std::fs::rename(&tmp, &path).context("replace config file")?;
-        Ok(())
     }
 }
 

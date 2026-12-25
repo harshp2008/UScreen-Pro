@@ -225,6 +225,24 @@ async fn adb_connect_ok(endpoint: &str) -> bool {
     }
 }
 
+/// Remember where `serial` was reached over Wi-Fi. `secure_port` is the wireless-debugging port;
+/// `None` (the legacy `adb tcpip` route) leaves the saved one alone.
+fn save_wifi_endpoint(serial: &str, endpoint: &str, secure_port: Option<u16>) {
+    let saved = crate::config::FileConfig::update(|cfg| {
+        let profile = cfg.tablets.entry(serial.to_string()).or_default();
+        let secure_port = secure_port.or(profile.secure_port);
+        if profile.wifi_address.as_deref() == Some(endpoint) && profile.secure_port == secure_port {
+            return false;
+        }
+        profile.wifi_address = Some(endpoint.to_string());
+        profile.secure_port = secure_port;
+        true
+    });
+    if let Err(e) = saved {
+        warn!("Could not save the Wi-Fi address of {}: {}", serial, e);
+    }
+}
+
 /// Find the tablet's wireless-debugging (TLS) port and connect to it (record 109).
 ///
 /// This is Android's own secure wireless debugging: the link is encrypted and only a computer
@@ -232,11 +250,7 @@ async fn adb_connect_ok(endpoint: &str) -> bool {
 /// in. No `adb tcpip` port is opened. Candidates come from mDNS first and, while the cable is in,
 /// from the tablet's socket table; each is tried until adb says it is connected. The endpoint is
 /// saved as the device's Wi-Fi address and secure port, so the watchdog can reconnect to it.
-pub async fn connect_wireless_debugging(
-    serial: &str,
-    ip: &str,
-    cfg: &mut crate::config::FileConfig,
-) -> Result<Option<String>> {
+pub async fn connect_wireless_debugging(serial: &str, ip: &str) -> Result<Option<String>> {
     for attempt in 0..3 {
         let mut ports: Vec<u16> =
             crate::net::mdns::find_adb_tls(std::time::Duration::from_millis(1500))
@@ -255,14 +269,7 @@ pub async fn connect_wireless_debugging(
         for port in ports {
             let endpoint = format!("{}:{}", ip, port);
             if crate::net::handover::port_open(ip, port).await && adb_connect_ok(&endpoint).await {
-                let profile = cfg.tablets.entry(serial.to_string()).or_default();
-                if profile.wifi_address.as_deref() != Some(endpoint.as_str())
-                    || profile.secure_port != Some(port)
-                {
-                    profile.wifi_address = Some(endpoint.clone());
-                    profile.secure_port = Some(port);
-                    let _ = cfg.save();
-                }
+                save_wifi_endpoint(serial, &endpoint, Some(port));
                 info!(
                     "Wireless debugging link ready for {}: {} (TLS)",
                     serial, endpoint
@@ -311,11 +318,7 @@ pub async fn rediscover_wireless_debugging(stale: Vec<(String, String)>) {
                     endpoint,
                     if ep.ip != ip { ", new IP" } else { "" }
                 );
-                let mut cfg = crate::config::FileConfig::load();
-                let profile = cfg.tablets.entry(serial.clone()).or_default();
-                profile.wifi_address = Some(endpoint.clone());
-                profile.secure_port = Some(ep.port);
-                let _ = cfg.save();
+                save_wifi_endpoint(&serial, &endpoint, Some(ep.port));
                 break;
             }
         }
@@ -330,7 +333,6 @@ pub async fn provision_wifi_for_device(
     serial: &str,
     auto_enable_wifi_adb: bool,
     allow_legacy_fallback: bool,
-    cfg: &mut crate::config::FileConfig,
 ) -> Result<Option<String>> {
     if !auto_enable_wifi_adb {
         info!(
@@ -356,9 +358,16 @@ pub async fn provision_wifi_for_device(
         serial, api_level
     );
 
-    // Cache the API level in the profile
-    let profile = cfg.tablets.entry(serial.to_string()).or_default();
-    profile.api_level = Some(api_level);
+    // Cache the API level in the profile, if the device has one.
+    let cached = crate::config::FileConfig::update(|cfg| {
+        let Some(profile) = cfg.tablets.get_mut(serial) else {
+            return false;
+        };
+        profile.api_level.replace(api_level) != Some(api_level)
+    });
+    if let Err(e) = cached {
+        warn!("Could not save the Android version of {}: {}", serial, e);
+    }
 
     if api_level >= 30 {
         // Android 11+: Secure Pairing Architecture
@@ -386,7 +395,7 @@ pub async fn provision_wifi_for_device(
             info!("Device {} wlan0 IP: {}", serial, ip);
             // Record 109: find the TLS port ourselves (mDNS, then the socket table over USB)
             // instead of `adb mdns services`, which finds nothing on Debian's adb.
-            return connect_wireless_debugging(serial, &ip, cfg).await;
+            return connect_wireless_debugging(serial, &ip).await;
         }
         Ok(None)
     } else {
@@ -405,8 +414,10 @@ pub async fn provision_wifi_for_device(
         );
 
         // Collect existing assigned legacy ports to prevent port collision
-        let existing_ports = legacy_ports_in_use(cfg);
-        warn_legacy_once(cfg, serial);
+        let existing_ports = legacy_ports_in_use(&crate::config::FileConfig::load());
+        if let Err(e) = crate::config::FileConfig::update(|cfg| warn_legacy_once(cfg, serial)) {
+            warn!("Could not save that the warning was shown: {}", e);
+        }
 
         let dynamic_port = allocate_unique_legacy_port(&existing_ports);
         enable_legacy_tcpip(serial, dynamic_port).await?;
@@ -417,9 +428,7 @@ pub async fn provision_wifi_for_device(
                 "Legacy device {} provisioned on unique port: {}",
                 serial, endpoint
             );
-            let profile = cfg.tablets.entry(serial.to_string()).or_default();
-            profile.wifi_address = Some(endpoint.clone());
-            let _ = cfg.save();
+            save_wifi_endpoint(serial, &endpoint, None);
 
             let _ = tokio::process::Command::new("adb")
                 .args(["connect", &endpoint])
