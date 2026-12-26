@@ -2,7 +2,8 @@
 
 **Date**: 2026-12-26, started 14:13 IST (end time at the bottom)
 **Branch**: `fix/uscreen-decoder-failures` (from `origin/main` at 92d447f)
-**Status**: in progress
+**Status**: fix built and unit-tested; the after-run on the tablet is still to do (the tablet was unplugged at 14:58 and not back by the end of the run); the live install was left as it was
+**Verdict**: Three of the four bugs are found and fixed in the app (tier 0 refused, retries judged on one short wait and backed off to 10 minutes, the note tied to the tier), and the app now lives with the fourth (the chip slowing over a long laptop session), whose cause is not found yet.
 
 Unattended work-queue run `uscreen-decoder-failures`, attempt 1, on the main laptop with the
 tablet attached. Harsh, 26 Dec 13:34 IST: the tablet said "Slower picture: the video chip stopped,
@@ -31,14 +32,20 @@ from the tablet at 14:15, 24 Dec 23:17 to 26 Dec 14:15, and the tables made from
 
 Done:
 - Read record 114 (the first fix of this fallback, 18 Dec) and the code it added.
-- Read the saved logcat and the tablet's decoder log for 39 hours (part 1 below).
+- Read the saved logcat and the tablet's decoder log for 39 hours (part 1).
+- Tests that reproduce B2 and rule out four suspects for B1 (part 2).
+- The fix for B2, B3 and B4 and the change that lives with B1, with unit tests (part 3).
+- The before-run on his build (part 4).
+- Docs, README version line, changelog, website page, draft PR #20.
 
-To do:
-- Reproduce the slowdown with a test, fix it, measure before and after on the tablet.
-- Fix the note so it follows the real decoder state.
-- README version, docs, draft PR, report.
+To do (next run, needs the tablet plugged in):
+- Install this branch's daemon and app with the backup below, and run the after-runs of part 4:
+  `stuck 20 90`, `slow300 30 30`, `pts50000 120 0`.
+- Find what inside a laptop session slows the chip (B1): the probe next to an aged session, and
+  the `pts50000` run.
 
-Bugs found: see part 1 (B1 to B4).
+Bugs: B1 open (lived with, cause not found); B2, B3 and B4 fixed in the code, not yet seen fixed on
+the tablet.
 
 ## Part 1: what the logs say
 
@@ -198,15 +205,15 @@ app **survive it** (part 3) and left the tests to find it: the probe run next to
 the probe is slow too, it is the chip or the tablet; if not, it is the app's stream), and the `pts`
 test switch.
 
-## Part 3: the fix (commits 885e051, 071ed26, 432f977, 343ceb6)
+## Part 3: the fix (commits 885e051, 071ed26, 432f977, 343ceb6, f2223b9)
 
 The ladder's rules moved out of `VideoReceiver` into `video/DecoderLadder.kt`, a plain class with a
-clock passed in, so every rule has a unit test (`DecoderLadderTest`, 15 tests).
+clock passed in, so every rule has a unit test (`DecoderLadderTest`, 17 tests).
 
 | Bug | Change | Undo |
 | :-- | :-- | :-- |
 | B2 | The decoder is configured at the stream's size (1472x920) once the laptop has said it, not the screen's. If tier 0 was refused at a larger size, the ladder tries tier 0 once more at the stream size. | revert 885e051 (the `cfgW`/`cfgH` lines in `setupCodec` and `onStreamSize`) |
-| B1 (living with it) | "Stuck" now means no free input buffer for 1 s (was 200 ms) on a decoder that has shown 30 frames, 2 s on a fresh one. A chip that is only slow late in a session stays in use; one that has really stopped still falls back within about 3 to 6 s. | `STUCK_MS`/`STUCK_FRESH_MS` in `DecoderLadder.kt` back to 200 |
+| B1 (living with it) | "Stuck" now means no free input buffer for 1 s (was 200 ms) on a decoder that has shown 30 frames, 2 s on a fresh one. Three stuck resets within 20 s make a stall. A fresh decoder that freezes before its first frame counts as a stall at once (f2223b9), so a chip that has really stopped still falls back in about 5 s (unit test) and does not freeze for 12 to 14 s. A chip that is only slow late in a session stays in use. | `STUCK_MS`/`STUCK_FRESH_MS` in `DecoderLadder.kt` back to 200; revert f2223b9 for the fresh-decoder rule |
 | B3 | The back-off between hardware retries is capped at 2 minutes (was 10). A retry is judged by the same stuck rule as above, not by one 200 ms wait in its first 0.3 s. | `RETRY_MAX_MS` back to 600_000 |
 | B4 | The note follows the picture: it shows with the first frame the software decoder puts on screen, and goes away once the chip has shown 30 frames in a row (about a third of a second), whatever the tier. Before, it was tied to tier 2 and cleared only on a retry's success. | revert 885e051 |
 | B4 (look) | The note uses the theme's shape and type (`shapes.small`, `labelLarge`), fades in and out on the expressive motion scheme, keeps light text in the light theme too (its scrim is black), and TalkBack reads it politely when it appears. | revert 071ed26 |
@@ -221,8 +228,9 @@ deliberate (they must read over any picture), it takes no touches and has no act
 theme's `inverseSurface` would come out purple (record 133, C1). Everything else follows the theme
 roles.
 
-Unit tests: `./gradlew testDebugUnitTest` 88 tests, 0 failures, 0 skipped (`DecoderLadderTest`
-15), 1 min 18 s.
+Unit tests, 26 Dec 16:13 on the head of the branch: `./gradlew testDebugUnitTest --rerun-tasks`
+90 tests, 0 failures, 0 errors, 0 skipped (`DecoderLadderTest` 17), 63 s. The host (Rust) code is
+not changed by this branch, so its tests were not run.
 
 ## Part 4: before and after on the tablet
 
@@ -255,3 +263,57 @@ The note was on in every sample from the first (14:56:43) to the last one before
 (14:58:14). Whether it went away after `hw_back` could not be seen: the next sample came after the
 tablet had gone. The tablet's removal was not part of the test (the run only restarts the app); it
 was unplugged.
+
+### After: this branch, 1.3.0-alpha.1+8fcd653 (not run)
+
+Not run. The tablet left USB at 14:58:26 and was not plugged back in by 17:05, the end of this
+run (watched every 10 s from 15:12). The daemon and the app of this branch are built and ready
+(`target/release/uscreen` reports `uscreen 8fcd653`; the APK is 1.3.0-alpha.1+8fcd653, version
+code 23, signed with the same debug key as the installed app, so `adb install -r` takes it).
+They were **not** installed: an install that cannot be checked on the tablet would only leave him
+an unverified build. The live install is unchanged (daemon and app 1.3.0-alpha.1+8f63253).
+
+What the after-runs should show, from the unit tests and the probe:
+
+| Run | Before (measured) | After (expected) |
+| :-- | :-- | :-- |
+| tier 0 at start | refused, error 1100, every start | accepted at 1472x920 (probe T0-stream) |
+| `stuck 20 90`: first stuck to software | 3 s | about 5 s (slower on purpose: the price of not falling back on a chip that is only slow) |
+| `stuck 20 90`: switch cleared to chip back | 25 s here, up to 10 min | at most 2 min |
+| note after the chip is back | stayed until a retry worked | gone after 30 chip frames |
+| `slow300 30 30` | (not run) software after 3 s | stays on the chip |
+| `pts50000 120 0` | (not run) | B1 test: if it slows, the timestamp in the picture path is the cause |
+
+## Choices made (each with how to undo it)
+
+| Choice | Why | Undo |
+| :-- | :-- | :-- |
+| Live with B1 (longer stuck limits) before its cause is found | It takes hours to grow, so its cause could not be found in one run; the fallback was the real harm | `STUCK_MS`/`STUCK_FRESH_MS` back to 200 |
+| Back-off cap 2 minutes, not 10 | A retry on a working chip costs one decoder build; 10 minutes of software costs the picture | `RETRY_MAX_MS` back to 600_000 |
+| The note follows frames on screen, not the tier | Harsh asked that it reflect the actual state | revert 885e051 |
+| Note keeps the black scrim, not an M3 `Snackbar` | Over video; record 133; `inverseSurface` is purple (C1) | revert 071ed26 |
+| Backup in `~/.local/share/uscreen-backups/` (the project's own place for them, see `docs/fix-history.md`), not a /tmp sandbox | A backup must outlive a reboot | delete the folder; it holds only copies |
+| Not install the branch without the tablet | An unverified build should not replace his working one | none needed |
+| Test switches through `debug.uscreen.fake_hw` | Only adb can set `debug.*`, so no user can hit them | revert 432f977 and 343ceb6 |
+
+## How to go back
+
+The live install was not changed. If the after-run is done and something misbehaves:
+
+1. In `~/.local/share/uscreen-backups/before-install-r135-1505/` run `sha256sum -c SHA256SUMS`,
+   then `cp --remove-destination uscreen ~/.local/bin/uscreen` and
+   `cp --remove-destination host-app-debug.apk ~/.local/share/uscreen/app-debug.apk`.
+2. `systemctl --user restart uscreen.service`. At the next plug-in the daemon sees the app's
+   version differ from its own and reinstalls its bundled APK (with a downgrade retry), or run
+   `adb install -r -d .../tablet-base.apk` at once.
+3. Revert the branch: close PR #20; nothing is merged.
+
+## NEEDS_HARSH
+
+- Plug the tablet in and allow the after-run (it restarts the UScreen app several times over about
+  10 minutes and installs this branch's build, with the backup above as the way back).
+- B1's cause: the tests left need a session that has run for 6 hours or more; keep one going and
+  say when it is slow, or let a run keep the daemon running overnight.
+
+**Ended**: 26 Dec 2026 17:05 IST.
+

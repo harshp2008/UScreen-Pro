@@ -146,6 +146,7 @@ Each record opens with a short paragraph and a table (ID, date, build, verdict, 
 | [128](/UScreen-Pro/experiments/128-getting-uscreen-pro-ready-for-its-first-public-release-1-3-0-alpha-1/) | Getting UScreen Pro ready for its first public release, 1.3.0-alpha.1 | In progress; see "Done, to do, bugs" at the end. |
 | [129](/UScreen-Pro/experiments/129-uscreen-pro-next-to-the-original-uscreen-1-2-22-on-the-same-laptop-and/) | UScreen Pro next to the original UScreen 1.2.22, on the same laptop and tablet | Pro puts more frames on the tablet (above all on a still screen), moves the cursor more smoothly and shows a picture sooner after a reconnect. |
 | [130](/UScreen-Pro/experiments/130-building-and-checking-the-1-3-0-alpha-1-release-files-and-whether-the/) | Building and checking the 1.3.0-alpha.1 release files, and whether the branch is safe... | PASS. 1.3.0-alpha.1 is published as a prerelease; the published .deb downloads and installs on a clean Ubuntu 24.04. |
+| [135](/UScreen-Pro/experiments/135-why-the-tablet-s-video-chip-keeps-stopping-and-the-slower-picture-note/) | Why the tablet's video chip keeps stopping, and the "Slower picture" note that stays | Three of the four bugs are found and fixed in the app (tier 0 refused, retries judged on one short wait and backed off to 10 minutes, the note tied to the tier), and the ... |
 
 ## Sources
 

@@ -80,6 +80,8 @@ Pro is smoother and comes back faster; it costs more tablet CPU and, at the medi
 
 **1.3.0-alpha.1, an alpha.** Run on **Ubuntu 24.04, GNOME 46, Wayland** with a Galaxy Tab S9 FE+ and its S Pen, including pen pressure in Krita. **Not verified:** other computers and tablets, Tailscale and QR pairing. The screenshots are the app's sample data, not a connected tablet.
 
+**Unreleased on `main`:** a fix for the tablet's video chip falling back to the slower software decoder, and for the "Slower picture" note that stayed after the chip recovered (version 1.3.0-alpha.1 plus the commit, shown as `1.3.0-alpha.1+<commit>`). Unit-tested; not yet measured on the tablet. Cause and status: [record 135](experiments_and_findings/135_tablet_video_chip_stops.md).
+
 ## Credits
 
 UScreen Pro started from **[UScreen](https://github.com/majmichu1/UScreen)** by majmichu1 and keeps its idea, its virtual-display capture and its adb link. The desktop app, the tablet app, the input engine and the installer are new, and most of the rest has been reworked. MIT licence, see [`LICENSE`](LICENSE) and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md). Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). How the pieces fit: [`docs/architecture/overview.md`](docs/architecture/overview.md); adding a desktop or distribution: [`docs/architecture/platform-modularity.md`](docs/architecture/platform-modularity.md).

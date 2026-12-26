@@ -15,7 +15,9 @@ Full notes for each version are on the
   stops, software takes over in about 5 s and the chip is tried again every 2 minutes at most
   (was 10). The "Slower picture" note shows only while the slower software decoder's frames are on
   screen, and goes away by itself once the chip works again. The decoder is set up at the stream's
-  size, so its low-latency mode is no longer refused at 90 fps. Record 135.
+  size, so its low-latency mode is no longer refused at 90 fps (shown with a test decoder on the
+  tablet). The timings are from unit tests; the before-and-after run on the tablet is still to do.
+  Why the chip slows over a long session is not found yet. Record 135.
 
 ## 1.3.0-alpha.1 — 2026-12-25
 
