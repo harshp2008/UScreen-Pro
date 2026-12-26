@@ -39,7 +39,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +56,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,7 +78,7 @@ import androidx.compose.runtime.getValue
  * Root Composable orchestrating video rendering, touch capture, onboarding,
  * telemetry overlays, and settings sheet interactions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UScreenMain(
     onSurfaceReady: (SurfaceView) -> Unit,
@@ -430,21 +435,28 @@ fun UScreenMain(
 
         HostNoticeOverlay(hostNotice)
         if (unpairedByHost) UnpairedBanner()
-        if (softwareDecoding && isConnected) {
-            // Small and out of the way on purpose: it takes no touches, and it goes away on its
-            // own once the video chip is working again.
+        // Small and out of the way on purpose: it takes no touches. It shows while the picture on
+        // screen comes from the software decoder and goes away by itself once the video chip has
+        // shown 30 frames in a row again (record 135, DecoderLadder). The container is a scrim
+        // over the video in either theme, so the text is the dark theme's light on-surface.
+        AnimatedVisibility(
+            visible = softwareDecoding && isConnected,
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+        ) {
             Surface(
                 color = Color(0xB3000000),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp)
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             ) {
                 Text(
                     text = "Slower picture: the video chip stopped, trying it again",
-                    fontSize = 12.sp,
-                    color = OnSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    style = MaterialTheme.typography.labelLarge,
+                    color = DarkPalette.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
         }
