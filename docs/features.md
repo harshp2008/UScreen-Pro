@@ -128,7 +128,7 @@ Nothing is claimed for another desktop, distribution or tablet than the one abov
 | **Safe area** | Non-streaming UI respects the display cutout | `ui/ConnectionScreen.kt` | run (on a phone) |
 | **Orientation** | Automatic (reads the tilt sensor itself), camera up or camera down | `OrientationPolicy.kt` | inherited |
 | **Stats overlay** | fps and bandwidth, shown in Extended Display mode only | `ConnectionScreen.kt` | run |
-| **Decoder recovery** | A stalled or refusing decoder steps down a ladder instead of freezing | `VideoReceiver.kt` | inherited |
+| **Decoder recovery** | A stalled or refusing decoder steps down a ladder instead of freezing; the video chip is tried again every 2 minutes at most, and the "Slower picture" note shows only while the software decoder's frames are on screen | `video/DecoderLadder.kt`, `VideoReceiver.kt`, records 114 and 135 | inherited, extended |
 | **Pairing guide** | A screen that walks through Wireless debugging and opens the right Android settings | `ui/PairingGuideScreen.kt` | run |
 | **Clear errors on the tablet** | "Host Offline" with Retry, "Debugging Disabled" with a button to Developer Options, "Connection Paused by Host", an update screen while the app is replaced | `ui/Onboarding.kt`, `HostOverlays.kt` | run |
 | **Host shutdown notice** | When the daemon stops it tells the tablet, so the tablet says so at once | `net/stream.rs` | run |

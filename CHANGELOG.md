@@ -9,6 +9,16 @@ Full notes for each version are on the
 1.2.12, before UScreen Pro split off, are on
 [upstream UScreen's](https://github.com/majmichu1/UScreen/releases).
 
+## Unreleased
+
+- The tablet keeps the picture on its video chip when the chip is only slow, and when it really
+  stops, software takes over in about 5 s and the chip is tried again every 2 minutes at most
+  (was 10). The "Slower picture" note shows only while the slower software decoder's frames are on
+  screen, and goes away by itself once the chip works again. The decoder is set up at the stream's
+  size, so its low-latency mode is no longer refused at 90 fps (shown with a test decoder on the
+  tablet). The timings are from unit tests; the before-and-after run on the tablet is still to do.
+  Why the chip slows over a long session is not found yet. Record 135.
+
 ## 1.3.0-alpha.1 — 2026-12-25
 
 The first public release of UScreen Pro. **It is an alpha**: run on one setup (Ubuntu 24.04, GNOME 46

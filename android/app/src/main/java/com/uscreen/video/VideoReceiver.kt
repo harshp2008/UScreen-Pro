@@ -65,14 +65,6 @@ class VideoReceiver {
 
         /** Frames of arrival history kept for the decode-time split. */
         const val ARRIVAL_RING = 64
-
-        /** First wait before trying the hardware decoder again from software (record 114). */
-        const val HW_RETRY_FIRST_MS = 30_000L
-        /** Longest wait between tries; each failed try doubles the wait up to this. */
-        const val HW_RETRY_MAX_MS = 600_000L
-        /** "Could not get an input buffer" resets that count as one stall, and the window. */
-        const val STUCKS_PER_STALL = 3
-        const val STUCK_WINDOW_NS = 20_000_000_000L
     }
 
     private var socket: Socket? = null
@@ -146,18 +138,22 @@ class VideoReceiver {
     @Volatile private var lastOutputNanos = 0L
     /** When the first frame since the decoder last showed one was queued. */
     @Volatile private var firstQueuedNanos = 0L
-    private var outputStalls = 0
-    private var outputsSinceStall = 0
     /**
-     * How far down the ladder this decoder has been pushed by stalls:
-     * 0 = the device's hardware decoder with low-latency hints, 1 = the same
-     * without the hints (they are exactly the kind of thing a decoder can
-     * accept and then misbehave on), 2 = Android's software decoder, which is
-     * slow at tablet resolutions but decodes anything. Two stalls at a tier
-     * move to the next; a picture that is late beats no picture, and which
-     * tier finally works says where the fault is.
+     * Which decoder to build and when to try the video chip again: 0 = the device's hardware
+     * decoder with low-latency hints, 1 = the same without the hints (they are exactly the kind of
+     * thing a decoder can accept and then misbehave on), 2 = Android's software decoder, which is
+     * slow at tablet resolutions but decodes anything. The rules live in [DecoderLadder]; every
+     * call to it is made under its own lock, from the receive, render and stream-size threads.
      */
-    @Volatile private var decoderTier = 0
+    private val ladder = DecoderLadder(
+        now = { System.nanoTime() / 1_000_000L },
+        log = { e, d -> DecoderLog.event(e, d) },
+    ).also { l -> l.onPictureOnSoftware = { on -> onSoftwareDecoding?.invoke(on) } }
+    private val decoderTier: Int get() = ladder.tier
+    /** The decoder in use is a software one (picked by tier, confirmed by the codec's own info). */
+    @Volatile private var codecIsSoftware = false
+    /** Pixels the decoder in use was configured for (the stream's size once known, else the screen's). */
+    @Volatile private var configuredPixels = 0L
 
     /**
      * The decoder in use has had the stream's setup info (SPS/PPS), from a config packet or inside
@@ -166,24 +162,26 @@ class VideoReceiver {
      * silence pushed the tablet onto the software decoder for good (record 114).
      */
     @Volatile private var decoderHasConfig = false
-    /** nanoTime of recent "no input buffer for 200 ms" resets (receive thread only). */
-    private val stuckTimes = ArrayDeque<Long>()
-    /** When the decoder last moved to software (nanoTime); 0 while on hardware or retrying it. */
-    @Volatile private var softwareSinceNanos = 0L
-    /** Wait before the next try of the hardware decoder; doubles after each failed try. */
-    @Volatile private var hwRetryDelayMs = HW_RETRY_FIRST_MS
-    /** A try of the hardware decoder is running: one failure sends it straight back to software. */
-    @Volatile private var hwRetryInFlight = false
-    @Volatile private var outputsSinceRetry = 0
-    /** Fired with true when the picture moves to the software decoder, false when it is back on hardware. */
+    /**
+     * Fired with true when the picture on screen starts coming from the software decoder, and
+     * with false once the video chip has shown [DecoderLadder.FRAMES_FOR_SUCCESS] frames in a row
+     * again. Follows the frames actually shown, not the tier the next decoder will be built at, so
+     * the note says what is on screen (record 135).
+     */
     var onSoftwareDecoding: ((Boolean) -> Unit)? = null
     /**
      * Test-only failure, read from the `debug.uscreen.fake_hw` system property each time a
      * decoder is built. Only `adb shell setprop` can set a debug.* property, so a user never hits
      * it. "stall": the hardware decoder's frames are thrown away unseen; "stuck": it never frees an
-     * input buffer; "refuse": it refuses to start. Software decoding is never affected.
+     * input buffer; "refuse": it refuses to start; "slow<ms>", e.g. "slow300": once a second it
+     * frees no input buffer for that many milliseconds; "pts<seconds>": every timestamp starts that
+     * many seconds on (both record 135). Software decoding is never affected by the first four.
      */
     @Volatile private var fakeHw = ""
+    /** From a "slow<ms>" test switch, else 0. */
+    @Volatile private var fakeSlowMs = 0L
+    /** When the current slow spell of the test switch began (receive thread only). */
+    private var fakeSlowSinceNanos = 0L
     /** Why the decoder that failCodec reported failed, for the log. */
     @Volatile private var failedReason = ""
 
@@ -203,9 +201,14 @@ class VideoReceiver {
      * decoder has seen before, and some treat it as the frame being late.
      * Ten milliseconds a step is monotonic, plausible, and still divides out.
      */
-    private fun ptsFor(seq: Int): Long = (seq.toLong() and 0xFFFFFFFFL) * PTS_STEP_US
+    private fun ptsFor(seq: Int): Long = (seq.toLong() and 0xFFFFFFFFL) * PTS_STEP_US + fakePtsOffsetUs
     /** Inverse of `ptsFor`: the sequence number carried by a presentation timestamp. */
-    private fun seqFromPts(pts: Long): Int = (pts / PTS_STEP_US).toInt()
+    private fun seqFromPts(pts: Long): Int = ((pts - fakePtsOffsetUs) / PTS_STEP_US).toInt()
+    /**
+     * From the test switch "pts<seconds>", e.g. "pts50000" (record 135): every timestamp starts
+     * that far on, as if the laptop's stream had run for that long. Else 0.
+     */
+    @Volatile private var fakePtsOffsetUs = 0L
 
     // PLATFORM(android): picks a software decoder by MediaCodecList names
     /** The software decoder for the current codec, the last tier of decoder fallback. */
@@ -395,9 +398,18 @@ class VideoReceiver {
     private fun setupCodec(surface: Surface, reason: String = "surface ready"): Boolean {
         var created: MediaCodec? = null
         fakeHw = readFakeHw()
+        fakePtsOffsetUs = if (fakeHw.startsWith("pts")) (fakeHw.removePrefix("pts").toLongOrNull()?.coerceIn(0L, 1_000_000L) ?: 0L) * 1_000_000L else 0L
+        fakeSlowMs = if (fakeHw.startsWith("slow")) fakeHw.removePrefix("slow").toLongOrNull()?.coerceIn(0L, 10_000L) ?: 0L else 0L
         decoderHasConfig = false
+        // The stream's own size once a decoder has reported it, else the screen's as a guess.
+        // At 2560x1600 and 90 fps this tablet's chip refuses the low-latency setup (error 1100,
+        // "failed to get real time resource"); at the stream's 1472x920 it accepts it (record 135).
+        val known = streamW > 0 && streamH > 0
+        val cfgW = if (known) streamW else formatWidth
+        val cfgH = if (known) streamH else formatHeight
+        configuredPixels = cfgW.toLong() * cfgH.toLong()
         try {
-            val format = MediaFormat.createVideoFormat(mimeType, formatWidth, formatHeight)
+            val format = MediaFormat.createVideoFormat(mimeType, cfgW, cfgH)
             // Follow the stream's real frame rate rather than a hardcoded
             // guess: telling the decoder 90 when the host sends 60 skews its
             // internal pacing and power/clock decisions.
@@ -474,11 +486,13 @@ class VideoReceiver {
                 MediaCodec.createDecoderByType(mimeType)
             }
             created = codec
+            codecIsSoftware = decoderTier >= DecoderLadder.SOFTWARE || isSoftwareCodec(codec)
             Log.i(TAG, "Decoder ${codec.name} for $mimeType, tier $decoderTier")
             builtThisRun++
             DecoderLog.event(
                 "create",
-                "${codec.name} $mimeType ${formatWidth}x$formatHeight@$streamFps tier $decoderTier " +
+                "${codec.name} $mimeType ${cfgW}x$cfgH@$streamFps tier $decoderTier " +
+                    "(${if (codecIsSoftware) "software" else "video chip"}${if (known) ", stream size" else ", screen size"}) " +
                     "($reason), #$builtThisRun this run, #${DecoderLog.countCreated()} since boot" +
                     (if (fakeHw.isNotEmpty()) ", test switch fake_hw=$fakeHw" else "")
             )
@@ -565,7 +579,9 @@ class VideoReceiver {
             // the app on "Waiting for the host" with nothing in the host log
             // (#10: a Tab S10 FE+ at 2880x1800, 90 fps, where the low-latency
             // hints ask for an operating rate of 180).
-            stepDown("decoder refused its configuration", refused = true)
+            synchronized(ladder) {
+                ladder.onRefused(configuredPixels, "decoder refused its configuration at ${cfgW}x$cfgH")
+            }
             Log.w(TAG, "Decoder refused its configuration — retrying at tier $decoderTier")
             return false
         }
@@ -596,16 +612,10 @@ class VideoReceiver {
                         decoderHasConfig = true
                         lastOutputNanos = System.nanoTime()
                         queuedSinceOutput.set(0)
-                        // One frame out is not recovery: a decoder that only
-                        // ever produces keyframes shows exactly one frame per
-                        // restart. Thirty in a row is.
-                        if (++outputsSinceStall >= 30) outputStalls = 0
-                        if (hwRetryInFlight && ++outputsSinceRetry >= 30) {
-                            hwRetryInFlight = false
-                            hwRetryDelayMs = HW_RETRY_FIRST_MS
-                            DecoderLog.event("hw_back", "${codec.name} showed 30 frames, back on hardware")
-                            onSoftwareDecoding?.invoke(false)
-                        }
+                        // One frame out is not recovery: a decoder that only ever produces
+                        // keyframes shows exactly one frame per restart. Thirty in a row is; the
+                        // ladder counts them, ends a try of the chip and clears the note.
+                        synchronized(ladder) { ladder.onFrameShown(codecIsSoftware) }
                         noteReleased(seq)
                         frameCounter.incrementAndGet()
                         rendered++
@@ -696,9 +706,7 @@ class VideoReceiver {
                     val failed = failedCodec.getAndSet(null)
                     if (failed != null && mediaCodec === failed) {
                         // Step down a decoder tier (hardware low-latency -> hardware -> software).
-                        stepDown("decoder failed: $failedReason")
-                        outputStalls = 0
-                        outputsSinceStall = 0
+                        synchronized(ladder) { ladder.onCodecFailed("decoder failed: $failedReason") }
                         releaseCodec("decoder failed")
                     }
                     if (mediaCodec == null) {
@@ -871,9 +879,19 @@ class VideoReceiver {
         isConfig: Boolean, presentationTimeUs: Long
     ) {
         try {
-            var attempts = 0
+            val waitStart = System.nanoTime()
+            // How long this decoder may go without freeing an input buffer (record 135: was a
+            // flat 200 ms, which a chip that was only slow late in a session kept crossing).
+            val limitMs = synchronized(ladder) { ladder.stuckLimitMs(codecShown) }
+            // Test switch "slow<ms>" (record 135): once a second the chip frees no input buffer
+            // for that long, as the real chip did late in a long session on 25 and 26 Dec.
+            if (fakeSlowMs > 0 && !isConfig && !codecIsSoftware && waitStart - fakeSlowSinceNanos >= 1_000_000_000L) {
+                fakeSlowSinceNanos = waitStart
+            }
             while (true) {
-                val inputIndex = if (fakeHw == "stuck" && decoderTier < 2 && !isConfig) {
+                val inSlowSpell = fakeSlowMs > 0 && !isConfig && !codecIsSoftware &&
+                    System.nanoTime() - fakeSlowSinceNanos < fakeSlowMs * 1_000_000L
+                val inputIndex = if ((fakeHw == "stuck" && decoderTier < 2 || inSlowSpell) && !isConfig) {
                     Thread.sleep(20) // test switch: as if no input buffer came free
                     -1
                 } else {
@@ -922,7 +940,10 @@ class VideoReceiver {
                             resetCodec("no setup info")
                             try { socket?.close() } catch (_: Exception) {}
                         } else if (decoderHasConfig && queued >= 4 && silentNs > 1_500_000_000L) {
-                            noteStall("took $queued frames and showed none in ${silentNs / 1_000_000} ms")
+                            synchronized(ladder) {
+                                ladder.onStall("took $queued frames and showed none in ${silentNs / 1_000_000} ms")
+                            }
+                            stallsThisRun++
                             Log.w(
                                 TAG,
                                 "Decoder took $queued frames and showed none in " +
@@ -943,22 +964,22 @@ class VideoReceiver {
                     }
                     return
                 }
-                attempts++
-                if (attempts >= 10) {
+                val waitedMs = (System.nanoTime() - waitStart) / 1_000_000L
+                if (waitedMs >= limitMs) {
                     // Fix 1 (record 114): this used to rebuild the decoder and carry on with the
                     // same connection, so the new decoder only ever got follow-on frames it could
                     // not decode, sat silent, and that silence was taken for the chip failing.
                     // Reconnecting makes the laptop send the setup info and a keyframe first.
-                    Log.w(TAG, "Decoder stuck for 200ms — resetting codec and reconnecting")
-                    val now = System.nanoTime()
-                    stuckTimes.addLast(now)
-                    while (stuckTimes.isNotEmpty() && now - stuckTimes.first() > STUCK_WINDOW_NS) stuckTimes.removeFirst()
+                    Log.w(TAG, "Decoder stuck for $waitedMs ms — resetting codec and reconnecting")
                     stucksThisRun++
-                    DecoderLog.event("stuck", "${codec.name} gave no input buffer for 200 ms, ${stuckTimes.size} in 20 s, tier $decoderTier")
-                    if (stuckTimes.size >= STUCKS_PER_STALL || hwRetryInFlight) {
+                    synchronized(ladder) {
+                        DecoderLog.event(
+                            "stuck",
+                            "${codec.name} gave no input buffer for $waitedMs ms (limit $limitMs, " +
+                                "$codecShown frames shown), ${ladder.stucksInWindow + 1} in 20 s, tier $decoderTier"
+                        )
                         // A chip that keeps refusing input is failing, reset or not.
-                        stuckTimes.clear()
-                        noteStall("no input buffer $STUCKS_PER_STALL times in 20 s")
+                        if (ladder.onStuck(codecShown)) stallsThisRun++
                     }
                     resetCodec("stuck")
                     try { socket?.close() } catch (_: Exception) {}
@@ -1021,8 +1042,21 @@ class VideoReceiver {
         val wanted = !sharpenBroken && mode != SharpenRenderer.MODE_OFF &&
             w.toLong() * h.toLong() < outputPixels
         val active = sharpenInW > 0
-        if (wanted != active || (active && (sharpenInW != w || sharpenInH != h))) {
-            DecoderLog.event("sharpen", "stream is ${w}x$h, rebuilding for the sharpen choice")
+        val pixels = w.toLong() * h.toLong()
+        // Record 135: tier 0 refused at the screen-size guess gets one more try at the stream's
+        // size, and a stream bigger than the size the decoder was set up for gets a decoder set up
+        // for it (a realtime setup is granted for the size asked for).
+        val tier0Again = synchronized(ladder) { ladder.onStreamSize(pixels) }
+        val bigger = pixels > configuredPixels
+        if (tier0Again || bigger || wanted != active || (active && (sharpenInW != w || sharpenInH != h))) {
+            DecoderLog.event(
+                "sharpen",
+                "stream is ${w}x$h, rebuilding" + when {
+                    tier0Again -> " to try tier 0 at this size"
+                    bigger -> " for a stream bigger than the decoder was set up for"
+                    else -> " for the sharpen choice"
+                }
+            )
             Thread { resetCodec("stream size ${w}x$h") }.start()
         }
     }
@@ -1073,68 +1107,27 @@ class VideoReceiver {
     }
 
     /**
-     * One output stall (or a run of stuck resets) at the current tier. Two at a tier move down the
-     * ladder; during a try of the hardware decoder, one is enough.
-     */
-    private fun noteStall(reason: String) {
-        outputStalls++
-        outputsSinceStall = 0
-        stallsThisRun++
-        DecoderLog.event("stall", "$reason, stall $outputStalls at tier $decoderTier")
-        if (hwRetryInFlight || outputStalls >= 2) {
-            stepDown(reason)
-            outputStalls = 0
-        }
-    }
-
-    /**
-     * Move down the decoder ladder, or straight back to software when a try of the hardware
-     * decoder failed, and say so. Reaching software starts the clock for the next try (fix 2).
-     * [refused]: the decoder turned down its configuration before showing anything. During a try
-     * that only rules out tier 0, so the try goes on at tier 1: this tablet (SM-X616B) refuses the
-     * low-latency setup with error 1100 even on a fresh boot, so a try that gave up at tier 0 never
-     * got the chip back (record 114, test of 18 Dec 13:53).
-     */
-    private fun stepDown(reason: String, refused: Boolean = false) {
-        val from = decoderTier
-        if (hwRetryInFlight && !(refused && decoderTier == 0)) {
-            hwRetryInFlight = false
-            decoderTier = 2
-            hwRetryDelayMs = (hwRetryDelayMs * 2).coerceAtMost(HW_RETRY_MAX_MS)
-            DecoderLog.event("hw_retry_failed", "$reason; next try in ${hwRetryDelayMs / 1000} s")
-        } else if (decoderTier < 2) {
-            decoderTier++
-        } else {
-            return
-        }
-        DecoderLog.event("tier", "$from->$decoderTier ($reason)")
-        if (decoderTier == 2) {
-            softwareSinceNanos = System.nanoTime()
-            onSoftwareDecoding?.invoke(true)
-        }
-    }
-
-    /**
      * Fix 2 (record 114): on the software decoder for long enough, try the hardware one again
      * instead of staying slow until the app restarts. Returns true when the stream must reconnect,
      * so the new decoder starts from setup info and a keyframe.
      */
     private fun maybeRetryHardware(): Boolean {
-        if (decoderTier < 2 || softwareSinceNanos == 0L) return false
-        val onSoftwareMs = (System.nanoTime() - softwareSinceNanos) / 1_000_000
-        if (onSoftwareMs < hwRetryDelayMs) return false
-        synchronized(this) {
-            DecoderLog.event("hw_retry", "trying the hardware decoder after ${onSoftwareMs / 1000} s on software")
-            decoderTier = 0
-            hwRetryInFlight = true
-            outputsSinceRetry = 0
-            softwareSinceNanos = 0L
-            outputStalls = 0
-            outputsSinceStall = 0
-            stuckTimes.clear()
-            releaseCodec("hardware retry")
+        synchronized(ladder) {
+            if (!ladder.retryDue()) return false
+            ladder.startRetry()
         }
+        synchronized(this) { releaseCodec("hardware retry") }
         return true
+    }
+
+    /** True for a decoder that runs on the CPU, by the platform's own flag where there is one. */
+    private fun isSoftwareCodec(codec: MediaCodec): Boolean {
+        // PLATFORM(android): MediaCodecInfo.isSoftwareOnly needs API 29; older ones go by name
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try { return codec.codecInfo.isSoftwareOnly } catch (_: Exception) {}
+        }
+        val n = codec.name.lowercase()
+        return n.startsWith("c2.android.") || n.startsWith("omx.google.")
     }
 
     /** Logs why the stream dropped, once per outage rather than once per retry. */
@@ -1155,7 +1148,11 @@ class VideoReceiver {
                 "${DecoderLog.createdSinceBoot} built since boot, " +
                 "device up ${android.os.SystemClock.elapsedRealtime() / 60_000} min, " +
                 "${DecoderLog.memAvailable()}, thermal ${DecoderLog.thermal()}" +
-                (if (decoderTier == 2) ", next hardware try in ${(hwRetryDelayMs - (System.nanoTime() - softwareSinceNanos) / 1_000_000).coerceAtLeast(0) / 1000} s" else "")
+                synchronized(ladder) {
+                    val ms = ladder.msToRetry()
+                    (if (ms >= 0) ", next hardware try in ${ms / 1000} s" else "") +
+                        (if (ladder.pictureOnSoftware) ", note on" else "")
+                }
         )
     }
 

@@ -219,17 +219,21 @@ in `experiments_and_findings/107_cursor_research_baseline.md`.
 - **What it means:** the tablet's video chip stopped decoding and the app moved to Android's
   software decoder, which runs on the CPU at about 70 ms a frame instead of about 20. The picture
   then runs behind the mouse, sometimes by a second or two.
-- **What the app does now:** it tries the chip again after 30 s, then after 1, 2, 4 and 8 minutes,
-  then every 10 minutes, and the note goes away by itself once the chip works. A decoder that was
-  only rebuilt no longer counts as the chip failing, because the laptop now sends it the setup info
-  and a full picture straight away.
-- **If it keeps coming back:** restart the tablet. On 18 December 2026 the chip's service on the
-  tablet answered "out of memory" even to a fresh app, and only a restart cleared it.
+- **What the app does now (record 135):** it tries the chip again after 30 s, then after 1 and
+  2 minutes, then every 2 minutes. The note shows only while the picture on screen comes from the
+  software decoder, and goes away by itself as soon as the chip has shown 30 frames in a row (about
+  a third of a second). A chip that is only slow (on 25 and 26 December it got slower over a laptop
+  session of 6 to 10 hours) is kept: only a wait of over 1 s for the chip counts as it stopping.
+- **If it keeps coming back:** restart UScreen on the laptop (`systemctl --user restart uscreen`):
+  on 26 December that cleared a chip slowed by a long session at once (record 135). If that does
+  not help, restart the tablet: on 18 December 2026 the chip's service on the tablet answered "out
+  of memory" even to a fresh app, and only a restart cleared it.
 - **What to send with a report:** the tablet's decoder log
   (`adb pull /sdcard/Android/data/<app id>/files/diag/`, no root needed) and the laptop's lines
   `journalctl --user -u uscreen | grep -E "tablet decoder|keyframe|lagged"`. The once-a-minute
   `summary` line counts the decoders built since the tablet booted.
 - **Testing it on purpose:** `adb shell setprop debug.uscreen.fake_hw stall` (or `stuck`, or
-  `refuse`) makes the chip pretend to fail; `adb shell setprop debug.uscreen.fake_hw ""` stops it.
-- **Undo:** the change and its details are in [record 114](../experiments_and_findings/114_decoder_fell_back_to_cpu.md); reverting that commit brings back the old
-  behaviour (software until the app is closed).
+  `refuse`) makes the chip pretend to fail; `slow300` makes it hold back for 300 ms once a second, as
+  a slowed chip does; `pts50000` starts the timestamps 50,000 s on, as after a long session.
+  `adb shell setprop debug.uscreen.fake_hw ""` stops it.
+- **Undo:** the changes and their details are in [record 114](../experiments_and_findings/114_decoder_fell_back_to_cpu.md) and [record 135](../experiments_and_findings/135_tablet_video_chip_stops.md), each with what to revert.
