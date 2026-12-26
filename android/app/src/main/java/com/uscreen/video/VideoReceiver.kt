@@ -173,9 +173,15 @@ class VideoReceiver {
      * Test-only failure, read from the `debug.uscreen.fake_hw` system property each time a
      * decoder is built. Only `adb shell setprop` can set a debug.* property, so a user never hits
      * it. "stall": the hardware decoder's frames are thrown away unseen; "stuck": it never frees an
-     * input buffer; "refuse": it refuses to start. Software decoding is never affected.
+     * input buffer; "refuse": it refuses to start; "slow<ms>", e.g. "slow300": once a second it
+     * frees no input buffer for that many milliseconds (record 135). Software decoding is never
+     * affected.
      */
     @Volatile private var fakeHw = ""
+    /** From a "slow<ms>" test switch, else 0. */
+    @Volatile private var fakeSlowMs = 0L
+    /** When the current slow spell of the test switch began (receive thread only). */
+    private var fakeSlowSinceNanos = 0L
     /** Why the decoder that failCodec reported failed, for the log. */
     @Volatile private var failedReason = ""
 
@@ -387,6 +393,7 @@ class VideoReceiver {
     private fun setupCodec(surface: Surface, reason: String = "surface ready"): Boolean {
         var created: MediaCodec? = null
         fakeHw = readFakeHw()
+        fakeSlowMs = if (fakeHw.startsWith("slow")) fakeHw.removePrefix("slow").toLongOrNull()?.coerceIn(0L, 10_000L) ?: 0L else 0L
         decoderHasConfig = false
         // The stream's own size once a decoder has reported it, else the screen's as a guess.
         // At 2560x1600 and 90 fps this tablet's chip refuses the low-latency setup (error 1100,
@@ -870,8 +877,15 @@ class VideoReceiver {
             // How long this decoder may go without freeing an input buffer (record 135: was a
             // flat 200 ms, which a chip that was only slow late in a session kept crossing).
             val limitMs = synchronized(ladder) { ladder.stuckLimitMs(codecShown) }
+            // Test switch "slow<ms>" (record 135): once a second the chip frees no input buffer
+            // for that long, as the real chip did late in a long session on 25 and 26 Dec.
+            if (fakeSlowMs > 0 && !isConfig && !codecIsSoftware && waitStart - fakeSlowSinceNanos >= 1_000_000_000L) {
+                fakeSlowSinceNanos = waitStart
+            }
             while (true) {
-                val inputIndex = if (fakeHw == "stuck" && decoderTier < 2 && !isConfig) {
+                val inSlowSpell = fakeSlowMs > 0 && !isConfig && !codecIsSoftware &&
+                    System.nanoTime() - fakeSlowSinceNanos < fakeSlowMs * 1_000_000L
+                val inputIndex = if ((fakeHw == "stuck" && decoderTier < 2 || inSlowSpell) && !isConfig) {
                     Thread.sleep(20) // test switch: as if no input buffer came free
                     -1
                 } else {
