@@ -12,6 +12,7 @@ Things we agreed to develop later, roughly by area. Nothing here is started unle
 - **Nightly VM matrix** per distribution for the EVDI kernel-module build (slow, so not per commit).
 - **Installer: ask the running extension for its loaded version,** so a re-run after an install without log out still says a log out is needed.
 - Test the migrated release, packaging and CI pipeline (written but never run).
+- **What slows the tablet's video chip over a long laptop session (record 135).** Over 6 to 10 hours of one daemon session the chip's waits grow from a few ms to 200 to 300 ms; a daemon restart clears it, a decoder rebuild or reconnect does not. Not the encoder, decoders piling up, the bitstream or the timestamp inside the decoder. Next tests: the record-135 probe next to an aged session (slow too: the chip or the tablet; quick: the app's stream), and the `pts<seconds>` test switch in the whole picture path.
 
 ## Pen and input
 - Tier 2 text-field detection (AT-SPI) so the pen menu stops offering Paste over blank page space.
