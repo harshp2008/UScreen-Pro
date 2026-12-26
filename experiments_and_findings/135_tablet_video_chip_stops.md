@@ -179,6 +179,12 @@ stayed quick but the receive thread waited longer and longer for the chip to tak
 arrival). On software the extra time disappears. So it is the chip that gets slow, in two
 different ways for the two encoders, over one laptop session.
 
+The laptop's side of the same `h264_vaapi` session stayed level all night (journal, 30-minute
+means): 600 to 970 kbps, about 1 kB a frame (a mostly still desktop), 79 to 88 frames a second,
+encode 5 to 9 ms, no frame aged out except two short bursts at 05:00 and 06:00 while the tablet was
+already stuck. Only the frames in flight grew (worst 6 at 21:00, about 20 by 03:00), which is the
+tablet's growing wait, not a cause. So the stream does not change over the session.
+
 The tablet ran at a load average of 18 to 20 the whole time (8 cores), with 5,700 threads, 250 to
 390 MB of free RAM and 2 GB in swap; the UScreen app itself used about 1.1 cores on a still picture.
 
