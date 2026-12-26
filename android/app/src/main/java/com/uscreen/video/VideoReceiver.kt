@@ -174,8 +174,8 @@ class VideoReceiver {
      * decoder is built. Only `adb shell setprop` can set a debug.* property, so a user never hits
      * it. "stall": the hardware decoder's frames are thrown away unseen; "stuck": it never frees an
      * input buffer; "refuse": it refuses to start; "slow<ms>", e.g. "slow300": once a second it
-     * frees no input buffer for that many milliseconds (record 135). Software decoding is never
-     * affected.
+     * frees no input buffer for that many milliseconds; "pts<seconds>": every timestamp starts that
+     * many seconds on (both record 135). Software decoding is never affected by the first four.
      */
     @Volatile private var fakeHw = ""
     /** From a "slow<ms>" test switch, else 0. */
@@ -201,9 +201,14 @@ class VideoReceiver {
      * decoder has seen before, and some treat it as the frame being late.
      * Ten milliseconds a step is monotonic, plausible, and still divides out.
      */
-    private fun ptsFor(seq: Int): Long = (seq.toLong() and 0xFFFFFFFFL) * PTS_STEP_US
+    private fun ptsFor(seq: Int): Long = (seq.toLong() and 0xFFFFFFFFL) * PTS_STEP_US + fakePtsOffsetUs
     /** Inverse of `ptsFor`: the sequence number carried by a presentation timestamp. */
-    private fun seqFromPts(pts: Long): Int = (pts / PTS_STEP_US).toInt()
+    private fun seqFromPts(pts: Long): Int = ((pts - fakePtsOffsetUs) / PTS_STEP_US).toInt()
+    /**
+     * From the test switch "pts<seconds>", e.g. "pts50000" (record 135): every timestamp starts
+     * that far on, as if the laptop's stream had run for that long. Else 0.
+     */
+    @Volatile private var fakePtsOffsetUs = 0L
 
     // PLATFORM(android): picks a software decoder by MediaCodecList names
     /** The software decoder for the current codec, the last tier of decoder fallback. */
@@ -393,6 +398,7 @@ class VideoReceiver {
     private fun setupCodec(surface: Surface, reason: String = "surface ready"): Boolean {
         var created: MediaCodec? = null
         fakeHw = readFakeHw()
+        fakePtsOffsetUs = if (fakeHw.startsWith("pts")) (fakeHw.removePrefix("pts").toLongOrNull()?.coerceIn(0L, 1_000_000L) ?: 0L) * 1_000_000L else 0L
         fakeSlowMs = if (fakeHw.startsWith("slow")) fakeHw.removePrefix("slow").toLongOrNull()?.coerceIn(0L, 10_000L) ?: 0L else 0L
         decoderHasConfig = false
         // The stream's own size once a decoder has reported it, else the screen's as a guess.
