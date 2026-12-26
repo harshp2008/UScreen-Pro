@@ -110,6 +110,9 @@ public class DecoderProbe {
             log("RESULT refused: " + e + extra);
             running = false;
             codec.release();
+            // The drain thread must be gone before the reader closes, or it touches a closed
+            // reader (FORTIFY: "pthread_mutex_lock called on a destroyed mutex").
+            drain.join();
             reader.close();
             return;
         }
@@ -180,7 +183,7 @@ public class DecoderProbe {
                 n, totalOut, worst / 1e6, totalStuck));
         codec.stop();
         codec.release();
-        drain.join(500);
+        drain.join();
         reader.close();
     }
 

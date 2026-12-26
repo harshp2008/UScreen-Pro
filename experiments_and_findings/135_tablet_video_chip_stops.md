@@ -89,7 +89,8 @@ Stuck resets per hour: 25 Dec 15:00 one (during the app update), 18:00 114, 19:0
 - One thing in the stream grows with the daemon session: the frame sequence number. It starts at 0
   when the capture pipeline starts (`H264AnnexBPacketizer::new`), and the app sends it through the
   decoder as the presentation timestamp, 10 ms a step (`ptsFor`). After 16 hours at 90 fps it stands
-  at about 5.2 million, a timestamp of about 52,000 s. Prime suspect; to be tested (part 2).
+  at about 5.2 million, a timestamp of about 52,000 s. Tested in part 2: not the cause in the
+  decoder itself.
 - The stuck resets fall at the same point of the second (…:xx.895 to .899) for minutes on end, so
   something once a second sets them off; the laptop sends a keyframe once a second.
 
@@ -106,3 +107,113 @@ Stuck resets per hour: 25 Dec 15:00 one (during the app update), 18:00 114, 19:0
   06:20 to 13:33 (19 in the saved logcat alone) ended that way, then waited 10 minutes (the 600 s
   cap), so the picture stayed on software for 7 hours.
 - **B4** The note: to check in part 4 how it follows the tier.
+
+## Part 2: tests that reproduce it, and what they rule out (26 Dec 14:20 to 14:50 IST)
+
+### The decoder probe
+
+`135_tools/DecoderProbe.java` is a small Java program run with `app_process` on the tablet, so it
+needs no install and shows nothing: it feeds a saved H.264 stream to one decoder at a fixed frame
+rate, with the app's settings (size, hints, priority, operating rate, timestamps), into an
+`ImageReader`, and prints decode time and input-buffer waits every 5 s. Build and run:
+`135_tools/README.md`. The streams were made on the laptop with ffmpeg 6.1.1 (`h264_vaapi` with
+the evdi helper's settings: QP 24, no B-frames, one keyframe a second, 1472x920 at 90 fps; and the
+same picture with `libx264`), in a throwaway sandbox under /tmp. Every run below shared the
+tablet with the live UScreen app (tier 1, picture on screen).
+
+### B2 reproduced: why tier 0 is refused
+
+| Run | Configured | Hints | Result |
+| :-- | :-- | :-- | :-- |
+| T0-screen | 2560x1600 at 90 | realtime priority 0, rate 90 | **refused, error 1100** |
+| T0-screen-noprio | 2560x1600 at 90 | rate 90, no priority key | **refused, error 1100** |
+| T0-screen-prio1 | 2560x1600 at 90 | priority 1 (not realtime) | accepted, avg 11.3 ms, max 43 |
+| T0-screen60 | 2560x1600 at 60 | realtime, rate 60 | accepted, avg 11.4 ms, max 50 |
+| T0-stream | 1472x920 at 90 | realtime, rate 90 | accepted, avg 11.6 ms, max 73 |
+
+So the chip turns down realtime decoding of a 2560x1600 picture at 90 frames a second, and the app
+asked for exactly that because it configured the decoder at the screen size, not the stream size.
+At the stream's real size the same request is accepted.
+
+### B1: what does not slow the chip
+
+| Run | What it tests | Decode avg / p95 / max (ms), 15 to 20 s | Waits over 200 ms |
+| :-- | :-- | :-- | --: |
+| A0 | timestamps from 0 | 11.4 / 16.9 / 120 | 0 |
+| A5000 | timestamps from 5,000 s | 10.9 / 14.9 / 28 | 0 |
+| A52000 | timestamps from 52,000 s (16 h of a session) | 11.0 / 14.9 / 63 | 0 |
+| first900 | the first 900 frames of a 200,000-frame `h264_vaapi` encode (37 min) | 10.6 / 15.0 / 41 | 0 |
+| last900 | the last 900 frames of the same encode | 10.9 / 15.2 / 50 | 0 |
+
+- The size of the timestamp makes no difference inside the decoder.
+- An encoder that has run a long time does not produce a stream that is harder to decode: the
+  first and last minutes of a 37-minute encode decode the same. Limit of this test: that encode
+  loops one still picture (encoding 37 minutes of moving test picture took too long for this run),
+  and 37 minutes is short of the 6 to 10 hours it took on the tablet. And the stream starts a new IDR
+  picture every 180 frames, so nothing in the bitstream grows.
+- Not tested yet: the timestamp in the app's whole picture path (decoder, SurfaceTexture, the
+  sharpen pass, SurfaceView with `eglPresentationTimeANDROID`), which the probe leaves out. The test
+  switch `pts<seconds>` (part 3) makes the app's own timestamps start that far on, so one run
+  answers it without waiting hours.
+
+### B1: where the time goes (laptop journal, 30-minute buckets)
+
+The laptop measures each frame from sending to on-screen ("e2e") and the tablet reports its own
+part (frame fully arrived to on screen, "tablet"). The rest, e2e minus tablet, is time before the
+frame has arrived: the wire and the app's receive thread.
+
+| Session | Time | e2e p95 | tablet p95 | e2e − tablet p95 |
+| :-- | :-- | --: | --: | --: |
+| libx264 | 25 Dec 15:30 | 55 | 38 | 18 |
+| libx264 | 25 Dec 17:00 | 157 | 138 | 19 |
+| libx264 | 25 Dec 18:00 | 210 | 188 | 22 |
+| h264_vaapi | 25 Dec 21:00 | 28 | 22 | 6 |
+| h264_vaapi | 26 Dec 00:00 | 67 | 25 | 42 |
+| h264_vaapi | 26 Dec 03:00 | 122 | 28 | 94 |
+| h264_vaapi | 26 Dec 06:00 | 173 | 31 | 142 |
+| software | 26 Dec 09:00 | 58 | 54 | 4 |
+
+Both sessions grow. With `libx264` the decode itself slowed; with `h264_vaapi` decoded frames
+stayed quick but the receive thread waited longer and longer for the chip to take the next frame
+(the app feeds the decoder from its receive thread, so a wait there shows up as time before
+arrival). On software the extra time disappears. So it is the chip that gets slow, in two
+different ways for the two encoders, over one laptop session.
+
+The tablet ran at a load average of 18 to 20 the whole time (8 cores), with 5,700 threads, 250 to
+390 MB of free RAM and 2 GB in swap; the UScreen app itself used about 1.1 cores on a still picture.
+
+### Cause: what is known, and what is not yet
+
+Known: it builds up over one laptop session of hours; it survives decoder rebuilds and stream
+reconnects; a daemon restart or a tablet restart clears it; it is not the encoder switch, not
+decoders piling up, not the bitstream and not the timestamp inside the decoder. Not known yet: what
+inside the session grows. It cannot be watched growing in under an hour or two, so this run made the
+app **survive it** (part 3) and left the tests to find it: the probe run next to an aged session (if
+the probe is slow too, it is the chip or the tablet; if not, it is the app's stream), and the `pts`
+test switch.
+
+## Part 3: the fix (commits 885e051, 071ed26, 432f977, 343ceb6)
+
+The ladder's rules moved out of `VideoReceiver` into `video/DecoderLadder.kt`, a plain class with a
+clock passed in, so every rule has a unit test (`DecoderLadderTest`, 15 tests).
+
+| Bug | Change | Undo |
+| :-- | :-- | :-- |
+| B2 | The decoder is configured at the stream's size (1472x920) once the laptop has said it, not the screen's. If tier 0 was refused at a larger size, the ladder tries tier 0 once more at the stream size. | revert 885e051 (the `cfgW`/`cfgH` lines in `setupCodec` and `onStreamSize`) |
+| B1 (living with it) | "Stuck" now means no free input buffer for 1 s (was 200 ms) on a decoder that has shown 30 frames, 2 s on a fresh one. A chip that is only slow late in a session stays in use; one that has really stopped still falls back within about 3 to 6 s. | `STUCK_MS`/`STUCK_FRESH_MS` in `DecoderLadder.kt` back to 200 |
+| B3 | The back-off between hardware retries is capped at 2 minutes (was 10). A retry is judged by the same stuck rule as above, not by one 200 ms wait in its first 0.3 s. | `RETRY_MAX_MS` back to 600_000 |
+| B4 | The note follows the picture: it shows with the first frame the software decoder puts on screen, and goes away once the chip has shown 30 frames in a row (about a third of a second), whatever the tier. Before, it was tied to tier 2 and cleared only on a retry's success. | revert 885e051 |
+| B4 (look) | The note uses the theme's shape and type (`shapes.small`, `labelLarge`), fades in and out on the expressive motion scheme, keeps light text in the light theme too (its scrim is black), and TalkBack reads it politely when it appears. | revert 071ed26 |
+
+Test switches added (only adb can set a `debug.*` property): `slow<ms>` (once a second the chip
+frees no input buffer for that many ms) and `pts<seconds>` (timestamps start that many seconds on).
+
+Material 3 Expressive (rule 14), compose-bom 2025.09.00, material3 1.5.0-alpha04: the note keeps
+its black 70 % scrim and its own bottom-centre place instead of a `Snackbar`. Deviation, with
+reason: it sits on the video, where record 133 already counts black/white alpha overlays as
+deliberate (they must read over any picture), it takes no touches and has no action, and the
+theme's `inverseSurface` would come out purple (record 133, C1). Everything else follows the theme
+roles.
+
+Unit tests: `./gradlew testDebugUnitTest` 88 tests, 0 failures, 0 skipped (`DecoderLadderTest`
+15), 1 min 18 s.
