@@ -979,7 +979,7 @@ class VideoReceiver {
                                 "$codecShown frames shown), ${ladder.stucksInWindow + 1} in 20 s, tier $decoderTier"
                         )
                         // A chip that keeps refusing input is failing, reset or not.
-                        if (ladder.onStuck()) stallsThisRun++
+                        if (ladder.onStuck(codecShown)) stallsThisRun++
                     }
                     resetCodec("stuck")
                     try { socket?.close() } catch (_: Exception) {}

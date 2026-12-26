@@ -223,4 +223,30 @@ class DecoderLadderTest {
         assertFalse(l.retryInFlight)
         assertEquals(listOf(true, false), notes)
     }
+
+    @Test
+    fun `a chip that has really stopped reaches software in about 5 s`() {
+        val l = ladder()
+        l.onRefused(2560L * 1600, "refused") // tier 1, as on this tablet before the fix
+        l.show(100, software = false)
+        // The running decoder waits 1 s for an input buffer: one stuck reset, not yet a stall.
+        clock += l.stuckLimitMs(100)
+        assertFalse(l.onStuck(100))
+        // Each rebuilt decoder freezes before its first frame: a stall each, software after two.
+        clock += l.stuckLimitMs(0)
+        assertTrue(l.onStuck(0))
+        assertEquals(1, l.tier)
+        clock += l.stuckLimitMs(0)
+        assertTrue(l.onStuck(0))
+        assertEquals(DecoderLadder.SOFTWARE, l.tier)
+        assertEquals(5_000L, clock)
+    }
+
+    @Test
+    fun `the aged chip's waits of up to 260 ms are not stuck any more`() {
+        val l = ladder()
+        // 26 Dec 05:00: worst decode 258 ms, input waits around 200 to 300 ms once a second.
+        assertTrue(l.stuckLimitMs(100) > 300)
+        assertTrue(l.stuckLimitMs(0) > 300)
+    }
 }

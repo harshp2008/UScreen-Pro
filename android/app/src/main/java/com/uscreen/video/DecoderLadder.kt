@@ -119,14 +119,17 @@ internal class DecoderLadder(
     }
 
     /**
-     * A decoder gave no input buffer for its [stuckLimitMs]. Returns true if this counted as a
-     * stall ([STUCKS_PER_STALL] in [STUCK_WINDOW_MS], or any during a try of the chip).
+     * A decoder gave no input buffer for its [stuckLimitMs] after showing [framesShown] frames.
+     * Returns true if this counted as a stall: [STUCKS_PER_STALL] in [STUCK_WINDOW_MS], any during
+     * a try of the chip, or a decoder that froze before it showed a single frame. That last one
+     * keeps the fallback quick for a chip that has really stopped (about 5 s with the longer limits
+     * of record 135; the rebuilt decoders after a stuck reset are new and have shown nothing).
      */
-    fun onStuck(): Boolean {
+    fun onStuck(framesShown: Long = FRAMES_FOR_SUCCESS.toLong()): Boolean {
         val t = now()
         stuckTimes.addLast(t)
         while (stuckTimes.isNotEmpty() && t - stuckTimes.first() > STUCK_WINDOW_MS) stuckTimes.removeFirst()
-        if (stuckTimes.size >= STUCKS_PER_STALL || retryInFlight) {
+        if (stuckTimes.size >= STUCKS_PER_STALL || retryInFlight || framesShown == 0L) {
             val n = stuckTimes.size
             stuckTimes.clear()
             onStall("no input buffer $n times in ${STUCK_WINDOW_MS / 1000} s")
