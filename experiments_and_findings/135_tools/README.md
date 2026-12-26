@@ -54,7 +54,7 @@ Remove the tablet folder afterwards: `adb -s <serial> shell rm -rf /data/local/t
 
 `switch_run.sh <label> <mode> <seconds on> <seconds after>` sets `debug.uscreen.fake_hw` to the
 mode (`stuck`, `stall`, `refuse`, `slow<ms>`, `pts<seconds>`), restarts the app the way the
-daemon starts it, samples once a second whether the "Slower picture" note is on screen
+daemon starts it, samples, about every 3 s, whether the "Slower picture" note is on screen
 (uiautomator), clears the switch, keeps sampling, then copies the run's decoder events.
 
 ## monitor.sh: the tablet over hours

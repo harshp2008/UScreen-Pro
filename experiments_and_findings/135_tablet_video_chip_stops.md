@@ -217,3 +217,35 @@ roles.
 
 Unit tests: `./gradlew testDebugUnitTest` 88 tests, 0 failures, 0 skipped (`DecoderLadderTest`
 15), 1 min 18 s.
+
+## Part 4: before and after on the tablet
+
+Set-up: the work queue's QUIET flag set at 14:55 (until 17:55). Laptop load at 14:55: load average
+2.15 / 3.49 / 2.69, 12 `claude` processes, busiest processes gortex 18 %, evdi_helper 17 %,
+gnome-shell 12 %. Tablet: load average 18.5 to 20 all afternoon (see part 2).
+
+Each run is `135_tools/switch_run.sh`: switch on, app restarted the way the daemon starts it,
+the note sampled about every 3 s with uiautomator, switch cleared, sampling on, then the run's
+decoder events from the laptop journal.
+
+### Before: his build, 1.3.0-alpha.1+8f63253 (26 Dec 14:56 to 14:58 IST)
+
+Run `before-stuck`: switch `stuck`. Meant to be on for 20 s; it was on for 72 s (14:56:42 to
+14:57:54), because the script counted samples and each takes about 3.4 s (fixed since: by elapsed
+time).
+
+| Time | Event |
+| :-- | :-- |
+| 14:56:44 | decoder created at 2560x1600, tier 0 refused (error 1100, B2), tier 1 |
+| 14:56:44 to :47 | six stuck resets of 200 ms, two stalls |
+| 14:56:47 | software (tier 2): **3 s from the first stuck to software** |
+| 14:57:17 | retry after 30 s; tier 0 refused again, tier 1 stuck at once (switch still on); next try in 60 s |
+| 14:57:54 | switch cleared |
+| 14:58:18 | retry after 60 s; tier 0 refused, tier 1 |
+| 14:58:19 | `hw_back`: **25 s from clearing the switch to the chip**, set by where the 60 s back-off happened to stand; it can be up to 10 minutes |
+| 14:58:26 | the tablet left USB (kernel: `usb 3-2: USB disconnect`), 7 s after `hw_back` |
+
+The note was on in every sample from the first (14:56:43) to the last one before the tablet left
+(14:58:14). Whether it went away after `hw_back` could not be seen: the next sample came after the
+tablet had gone. The tablet's removal was not part of the test (the run only restarts the app); it
+was unplugged.

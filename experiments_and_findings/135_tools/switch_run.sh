@@ -2,7 +2,7 @@
 # Record 135: one test-switch run on the tablet.
 # Usage: switch_run.sh <label> <mode> <seconds with the switch on> <seconds after clearing it>
 # Restarts the UScreen app (force-stop, then start with the ports, as the daemon does; the app keeps
-# its token), samples once a second whether the slower-picture note is on screen, then copies the
+# its token), samples, about every 3 s, whether the slower-picture note is on screen, then copies the
 # run's decoder events. Output: ~/uscreen-decoder-logs/r135/runs/<label>.txt (local: device log).
 set -u
 D=R52X708AEHK
@@ -22,10 +22,13 @@ adb -s $D shell setprop debug.uscreen.fake_hw "$MODE"
 adb -s $D shell am force-stop $PKG
 adb -s $D shell am start -n $PKG/com.uscreen.MainActivity --ei video_port 8890 --ei input_port 8891 >/dev/null
 echo "run $L mode=$MODE on=${ON}s after=${AFTER}s start $T0" >> "$F"
-for i in $(seq 1 "$ON"); do sleep 1; echo "$(date +%H:%M:%S) switch on, note $(note)" >> "$F"; done
+# By elapsed time, not by count: one uiautomator sample takes about 3 s.
+SECONDS=0
+while [ "$SECONDS" -lt "$ON" ]; do echo "$(date +%H:%M:%S) switch on, note $(note)" >> "$F"; done
 adb -s $D shell setprop debug.uscreen.fake_hw '""'
 echo "$(date +%H:%M:%S) switch cleared" >> "$F"
-for i in $(seq 1 "$AFTER"); do sleep 1; echo "$(date +%H:%M:%S) note $(note)" >> "$F"; done
+SECONDS=0
+while [ "$SECONDS" -lt "$AFTER" ]; do echo "$(date +%H:%M:%S) note $(note)" >> "$F"; done
 echo "--- decoder events" >> "$F"
 adb -s $D shell "awk -v t='$T0' '\$1\" \"\$2 >= t' /sdcard/Android/data/$PKG/files/diag/decoder.log" | grep -vE ' (stats|sharpen) ' >> "$F"
 echo "wrote $F"
