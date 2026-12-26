@@ -7,7 +7,7 @@ sidebar:
 
 **Date**: 2026-12-26, started 14:13 IST (end time at the bottom)
 **Branch**: `fix/uscreen-decoder-failures` (from `origin/main` at 92d447f)
-**Status**: fix built and unit-tested; the after-run on the tablet is still to do (the tablet was unplugged at 14:58 and not back by the end of the run); the live install was left as it was
+**Status**: fix built and unit-tested; the after-run on the tablet is still to do (the tablet left USB at 14:58 and shut down around 16:45 to 16:49 with a flat battery); the live install was left as it was
 **Verdict**: Three of the four bugs are found and fixed in the app (tier 0 refused, retries judged on one short wait and backed off to 10 minutes, the note tied to the tier), and the app now lives with the fourth (the chip slowing over a long laptop session), whose cause is not found yet.
 
 | Field | Value |
@@ -53,7 +53,7 @@ Done:
 - The before-run on his build (part 4).
 - Docs, README version line, changelog, website page, draft PR #20.
 
-To do (next run, needs the tablet plugged in):
+To do (next run, once the tablet is back and charged):
 - Install this branch's daemon and app with the backup below, and run the after-runs of part 4:
   `stuck 20 90`, `slow300 30 30`, `pts50000 120 0`.
 - Find what inside a laptop session slows the chip (B1): the probe next to an aged session, and
@@ -278,8 +278,15 @@ was unplugged.
 
 ### After: this branch, 1.3.0-alpha.1+8fcd653 (not run)
 
-Not run. The tablet left USB at 14:58:26 and was not plugged back in by 17:05, the end of this
-run (watched every 10 s from 15:12). The daemon and the app of this branch are built and ready
+Not run. The tablet left USB at 14:58:26 and did not come back (watched every 10 s from 15:12).
+Duet, 16:50: the tablet shut down around 16:45 to 16:49 because its battery ran out, and the
+after-tests are not to be run in this run. They are to be done once the tablet is back and charged.
+
+**Invalid from 16:40 on:** anything from 16:40 on in this run's files is not a measurement. The
+tablet was off USB from 14:58 and its battery was running flat, so the read-only monitor's samples
+(`~/uscreen-decoder-logs/r135/monitor/monitor.txt`, kept local) after 14:57:06 hold only "device not
+found", and nothing in this record comes from them. A flat battery can also slow the chip (power
+saving), so no reading taken while the battery was going down should be compared with the after-run. The daemon and the app of this branch are built and ready
 (`target/release/uscreen` reports `uscreen 8fcd653`; the APK is 1.3.0-alpha.1+8fcd653, version
 code 23, signed with the same debug key as the installed app, so `adb install -r` takes it).
 They were **not** installed: an install that cannot be checked on the tablet would only leave him
@@ -322,12 +329,12 @@ The live install was not changed. If the after-run is done and something misbeha
 
 ### NEEDS_HARSH
 
-- Plug the tablet in and allow the after-run (it restarts the UScreen app several times over about
+- Charge and plug in the tablet, and allow the after-run (it restarts the UScreen app several times over about
   10 minutes and installs this branch's build, with the backup above as the way back).
 - B1's cause: the tests left need a session that has run for 6 hours or more; keep one going and
   say when it is slow, or let a run keep the daemon running overnight.
 
-**Ended**: 26 Dec 2026 17:05 IST.
+**Ended**: 26 Dec 2026 16:55 IST (stopped by Duet at 16:50: tablet battery flat).
 
 
 ## Not verified
